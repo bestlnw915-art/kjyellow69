@@ -96,7 +96,36 @@ const mid=async(f,l)=>(await sha(f.trim()+"|"+l.trim())).slice(0,10);
 const meals=()=>String(S.cfg.meals||"").split(",").map(x=>x.trim()).filter(Boolean);
 const T=()=>S.members.filter(m=>m.team);
 const paid=id=>(+S.payments[id]?.amount||0);
-const full=id=>paid(id)>=+S.cfg.fee;
+
+function getFee(memberOrId){
+ const m=typeof memberOrId==="string"?S.members.find(x=>x.id===memberOrId):memberOrId;
+ const g=String(m?.grade||"").replace(/\s+/g,"");
+ const match=g.match(/ม\.?\s*([1-6])/);
+ const lvl=match?+match[1]:0;
+ if(lvl>=1&&lvl<=3)return 50;
+ if(lvl>=4&&lvl<=5)return 70;
+ if(lvl===6)return 100;
+ return +S.cfg.fee||100;
+}
+const full=id=>paid(id)>=getFee(id);
+
+// คำนวณจำนวนวันที่มาและไม่มาของสมาชิกแต่ละคน
+function getAttDays(){
+ const set=new Set();
+ Object.keys(S.att||{}).forEach(k=>{
+  const idx=k.indexOf("_");
+  if(idx>0)set.add(k.slice(0,idx));
+ });
+ return [...set];
+}
+function attSummary(id){
+ const days=getAttDays();
+ const total=days.length;
+ const present=days.filter(d=>S.att[d+"_"+id]).length;
+ const absent=Math.max(0,total-present);
+ return{total,present,absent};
+}
+
 const dt=s=>new Date(s).toLocaleString("th-TH",{dateStyle:"medium",timeStyle:"short"});
 function save(k,v){try{localStorage.setItem(k,v)}catch(_){}}
 function load(k){try{return localStorage.getItem(k)}catch(_){return null}}
@@ -171,24 +200,25 @@ function init(){
 }
 
 function nav(){
- const t=[["home","📢 ประกาศ"],["matches","🏆 ผลแข่ง"],["qr","🍚 QR ของฉัน"]];
+ const t=[["home","📢 ประกาศ"],["matches","🏆 ผลแข่ง"],["att_view","📋 สถิติการมา"],["qr","🍚 QR ของฉัน"]];
  if(adm)t.push(["roster","👥 รายชื่อสี"],["checkin","✅ เช็คชื่อ"],["pay","💰 การเงิน"],["adm_m","⚽ จัดแข่ง"],["scan","📷 สแกนรับข้าว"],["adm_a","📝 ประกาศ"],["set","⚙️ ตั้งค่า"]);
  $("#nav").innerHTML=t.map(([k,v])=>`<button class="${tab==k?"on":"g"}" onclick="tab='${k}';draw()">${v}</button>`).join("");
 }
 
 function draw(){
  const m=S.members.find(x=>x.id==me);
- if(!adm&&!["home","matches","qr"].includes(tab))tab="home";
+ if(!adm&&!["home","matches","att_view","qr"].includes(tab))tab="home";
  $("#who").innerHTML=(m?e(m.first)+" "+e(m.last):isAdmin?"แอดมิน":"")+(isAdmin?` <button class="sm" style="background:#2b2400;color:#fff" onclick="adm=!adm;tab='home';draw()">${adm?"↩ กลับหน้าปกติ":"🔧 เข้าหลังบ้าน"}</button>`:"")+(m||isAdmin?` <button class="g sm" onclick="logout()">ออกจากระบบ</button>`:"");
  nav();
  const errBanner=dbErr?`<div class="card no">${e(dbErr)}</div>`:"";
  if(!m&&!isAdmin){$("#nav").innerHTML="";return auth(errBanner)}
  if(tab!="scan")stopScan();
- const f={home,matches,qr,roster,checkin,pay,adm_m,scan,adm_a,set}[tab];
+ const f={home,matches,att_view,qr,roster,checkin,pay,adm_m,scan,adm_a,set}[tab];
  const a=document.activeElement;
  if(a&&["INPUT","TEXTAREA","SELECT"].includes(a.tagName)&&$("#app").contains(a)){
   if(tab=="pay"&&a.id=="qp")payList();
   if(tab=="checkin"&&a.id=="qs")list();
+  if(tab=="att_view"&&a.id=="qv")viewList();
   return;
  }
  $("#app").innerHTML=errBanner+f();
@@ -234,17 +264,39 @@ const W=(p,d)=>db.doc(p).set(d).catch(err=>alert("บันทึกไม่ไ
 
 function home(){
  const m=S.members.find(x=>x.id==me);
+ const myFee=m?getFee(m):+S.cfg.fee;
  return`<div class="hero"><div><small>YELLOW TEAM</small><b class="t">กีฬาสี<br>สีเหลือง</b></div><div class="stats"><span><b>${T().length}</b>สมาชิกสี</span><span><b>${T().filter(m=>full(m.id)).length}</b>จ่ายครบ</span><span><b>${T().filter(m=>S.att[day+"_"+m.id]).length}</b>มาวันนี้</span></div></div><div class="card"><h2>📢 ประกาศ</h2>${S.ann.map(a=>`<p><b>${e(a.title)}</b> <span class="mu">${dt(a.ts)}</span><br>${e(a.body)}</p>`).join("")||'<p class="mu">ยังไม่มีประกาศ</p>'}</div>
- ${m?`<div class="card"><h2>สถานะของฉัน</h2><br>${m.team?'<span class="pill">ทีมสีเหลือง ✓</span><br>':'<span class="no">รอแอดมินเพิ่มชื่อเข้าสีเหลือง</span><br>'}ค่าใช้จ่าย: ${paid(m.id)}/${S.cfg.fee} บาท — ${full(m.id)?'<span class="ok">จ่ายครบแล้ว</span>':'<span class="no">ยังจ่ายไม่ครบ</span>'}</div>`:""}`;
+ ${m?`<div class="card"><h2>สถานะของฉัน</h2><br>${m.team?'<span class="pill">ทีมสีเหลือง ✓</span><br>':'<span class="no">รอแอดมินเพิ่มชื่อเข้าสีเหลือง</span><br>'}ค่าใช้จ่าย: ${paid(m.id)}/${myFee} บาท — ${full(m.id)?'<span class="ok">จ่ายครบแล้ว</span>':'<span class="no">ยังจ่ายไม่ครบ</span>'}</div>`:""}`;
 }
 function matches(){
  return`<div class="card"><h2>🏆 ผลการแข่งขัน</h2>${S.matches.map(x=>`<div class="card"><span class="pill">${e(x.sport)}</span> <span class="mu">${e(x.time)}</span> <span class="mu">${e(x.status)}</span>
  <div class="row"><div class="score">${e(x.a)}</div><div class="score">${e(x.sa)} - ${e(x.sb)}</div><div class="score">${e(x.b)}</div></div></div>`).join("")||'<p class="mu">ยังไม่มีรายการแข่ง</p>'}</div>`;
 }
+
+// หน้าสถิติการมาสำหรับผู้ใช้ทั่วไป (ดูได้อย่างเดียว เช็คชื่อไม่ได้)
+let vq="";
+function att_view(){
+ const totalDays=getAttDays().length;
+ return`<div class="card"><h2>📋 สถิติการมาของสมาชิกสีเหลือง</h2>
+ <p class="mu">เช็คชื่อแล้วทั้งหมด ${totalDays} วัน (ดูได้อย่างเดียว)</p>
+ <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(vq)}" oninput="vq=this.value;viewList()" id="qv">
+ <div class="tw" id="vlst"></div></div>`+(setTimeout(viewList),"");
+}
+function viewList(){
+ const el=$("#vlst");if(!el)return;
+ const kw=vq.trim().toLowerCase();
+ const r=T().filter(m=>(m.first+" "+m.last+" "+(m.grade||"")).toLowerCase().includes(kw));
+ el.innerHTML=`<table><tr><th>ชื่อ / ชั้น</th><th>มาแล้ว</th><th>ไม่มา</th></tr>`+(r.map(m=>{
+  const s=attSummary(m.id);
+  return`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td class="ok">มา ${s.present} วัน</td><td class="no">ไม่มา ${s.absent} วัน</td></tr>`;
+ }).join("")||`<tr><td colspan="3" class="mu" style="text-align:center">ไม่พบรายชื่อที่ค้นหา</td></tr>`)+`</table>`;
+}
+
 function qr(){
  const m=S.members.find(x=>x.id==me);if(!m)return'<div class="card">แอดมินไม่มี QR ส่วนตัว</div>';
  if(!m.team)return'<div class="card"><h2>🍚 QR รับข้าว</h2><p class="no">ชื่อคุณยังไม่อยู่ในรายชื่อสีเหลือง</p><p class="mu">แจ้งแอดมินเพื่อเพิ่มชื่อเข้าสี</p></div>';
- if(!full(m.id))return`<div class="card"><h2>🍚 QR รับข้าว</h2><p class="no">ยังจ่ายเงินไม่ครบ (${paid(m.id)}/${S.cfg.fee} บาท) จึงยังไม่สามารถรับ QR ได้</p><p class="mu">ติดต่อฝ่ายการเงินเพื่อชำระเงิน</p></div>`;
+ const myFee=getFee(m);
+ if(!full(m.id))return`<div class="card"><h2>🍚 QR รับข้าว</h2><p class="no">ยังจ่ายเงินไม่ครบ (${paid(m.id)}/${myFee} บาท) จึงยังไม่สามารถรับ QR ได้</p><p class="mu">ติดต่อฝ่ายการเงินเพื่อชำระเงิน</p></div>`;
  return`<div class="card ticket" style="text-align:center"><h2>🍚 QR รับข้าว</h2><div id="qrbox" style="display:flex;justify-content:center;background:#fff;width:max-content;margin:auto;padding:12px;border-radius:12px"></div><p>${e(m.first)} ${e(m.last)}<br><span class="mu">รหัส ${m.id}</span></p>
  <p class="mu">รับแล้ว: ${meals().filter(k=>S.claims[k+"_"+m.id]).map(e).join(", ")||"-"}</p></div>`;
 }
@@ -255,15 +307,19 @@ function checkin(){
 let q="";
 function list(){
  const el=$("#lst");if(!el)return;
- const r=T().filter(m=>(m.first+" "+m.last+" "+(m.grade||"")).includes(q.trim()));
- $("#cnt").textContent="มาแล้ว "+T().filter(m=>S.att[day+"_"+m.id]).length+" / "+T().length+" คน (เฉพาะสมาชิกสีเหลือง)";
- el.innerHTML="<table>"+r.map(m=>`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td><button class="sm ${S.att[day+"_"+m.id]?"on":"g"}" onclick="tog('${m.id}')">${S.att[day+"_"+m.id]?"มาแล้ว":"ยังไม่มา"}</button></td></tr>`).join("")+"</table>";
+ const r=T().filter(m=>(m.first+" "+m.last+" "+(m.grade||"")).toLowerCase().includes(q.trim().toLowerCase()));
+ $("#cnt").textContent="มาแล้ว "+T().filter(m=>S.att[day+"_"+m.id]).length+" / "+T().length+" คน (เช็คชื่อแล้ว "+getAttDays().length+" วัน)";
+ el.innerHTML=`<table><tr><th>ชื่อ / ชั้น</th><th>สรุปวัน</th><th>สถานะวันนี้</th></tr>`+r.map(m=>{
+  const s=attSummary(m.id);
+  const here=!!S.att[day+"_"+m.id];
+  return`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td><span class="ok">มา ${s.present}</span> / <span class="no">ไม่มา ${s.absent}</span></td><td><button class="sm ${here?"on":"g"}" onclick="tog('${m.id}')">${here?"มาแล้ว":"ยังไม่มา"}</button></td></tr>`;
+ }).join("")+"</table>";
 }
 function tog(id){const k=day+"_"+id;S.att[k]?db.doc("attendance/"+k).delete().catch(()=>alert("ไม่มีสิทธิ์")):W("attendance/"+k,{ts:Date.now()})}
 
 let pq="";
 function pay(){
- return`<div class="card"><h2>💰 การเงิน (ค่าใช้จ่าย ${S.cfg.fee} บาท)</h2>
+ return`<div class="card"><h2>💰 การเงิน (ม.1–3: 50฿ • ม.4–5: 70฿ • ม.6: 100฿)</h2>
  <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(pq)}" oninput="pq=this.value;payList()" id="qp">
  <div class="tw" id="plst"></div>
  <p class="mu" id="psum"></p></div>`+(setTimeout(payList),"");
@@ -272,7 +328,12 @@ function payList(){
  const el=$("#plst");if(!el)return;
  const kw=pq.trim().toLowerCase();
  const r=T().filter(m=>(m.first+" "+m.last+" "+(m.grade||"")).toLowerCase().includes(kw));
- el.innerHTML=`<table><tr><th>ชื่อ</th><th>จ่ายแล้ว</th><th>สถานะ</th><th></th></tr>`+(r.map(m=>`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td><input type="number" style="width:90px;margin:0" value="${paid(m.id)}" onchange="W('payments/${m.id}',{amount:+this.value,ts:Date.now()})"></td><td class="${full(m.id)?"ok":"no"}">${full(m.id)?"ครบ":"ค้าง "+(S.cfg.fee-paid(m.id))}</td><td><button class="sm g" onclick="W('payments/${m.id}',{amount:${S.cfg.fee},ts:Date.now()})">จ่ายครบ</button></td></tr>`).join("")||`<tr><td colspan="4" class="mu" style="text-align:center">ไม่พบรายชื่อที่ค้นหา</td></tr>`)+`</table>`;
+ el.innerHTML=`<table><tr><th>ชื่อ / ชั้น</th><th>ยอดที่ต้องจ่าย</th><th>จ่ายแล้ว</th><th>สถานะ</th><th></th></tr>`+(r.map(m=>{
+  const need=getFee(m);
+  const p=paid(m.id);
+  const ok=p>=need;
+  return`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td>${need} บาท</td><td><input type="number" style="width:90px;margin:0" value="${p}" onchange="W('payments/${m.id}',{amount:+this.value,ts:Date.now()})"></td><td class="${ok?"ok":"no"}">${ok?"ครบ":"ค้าง "+(need-p)}</td><td><button class="sm g" onclick="W('payments/${m.id}',{amount:${need},ts:Date.now()})">จ่ายครบ</button></td></tr>`;
+ }).join("")||`<tr><td colspan="5" class="mu" style="text-align:center">ไม่พบรายชื่อที่ค้นหา</td></tr>`)+`</table>`;
  const sum=$("#psum");
  if(sum)sum.textContent=`รวมจ่ายครบ ${T().filter(m=>full(m.id)).length}/${T().length} คน • เงินที่ได้รับ ${T().reduce((s,m)=>s+paid(m.id),0)} บาท`;
 }
@@ -294,7 +355,7 @@ function team(id,v){const m=S.members.find(x=>x.id==id);const{id:_,...d}=m;W("me
 function addA(){if(!$("#at").value)return;W("announcements/a"+Date.now(),{title:$("#at").value,body:$("#ab").value,ts:Date.now()});$("#at").value=$("#ab").value=""}
 function set(){
  return`<div class="card"><h2>⚙️ ตั้งค่า</h2>
- ค่าใช้จ่ายต่อคน (บาท)<input id="fee" type="number" value="${S.cfg.fee}">
+ ค่าใช้จ่ายสำรองกรณีไม่ระบุชั้น (บาท)<input id="fee" type="number" value="${S.cfg.fee}">
  มื้ออาหาร (คั่นด้วย ,)<input id="ml" value="${e(S.cfg.meals)}">
  ไฟล์เพลงประกอบเว็บ (เช่น musickj.mp3 • เว้นว่างเพื่อปิด)<input id="bgmUrl" placeholder="musickj.mp3" value="${e(S.cfg.bgm||"musickj.mp3")}">
  <button onclick="W('config/main',{fee:+$('#fee').value,meals:$('#ml').value,bgm:$('#bgmUrl').value.trim()});alert('บันทึกแล้ว')">บันทึก</button></div>`;
@@ -356,7 +417,7 @@ async function claim(id){
  const m=S.members.find(x=>x.id==id),r=$("#res");let t;
  if(!m)t='<span class="no">❌ ไม่พบรหัสนี้</span>';
  else if(!m.team)t=`<span class="no">❌ ${e(m.first)} ${e(m.last)} ไม่ได้อยู่ในรายชื่อสีเหลือง</span>`;
- else if(!full(id))t=`<span class="no">❌ ${e(m.first)} ${e(m.last)} จ่ายเงินไม่ครบ (${paid(id)}/${S.cfg.fee})</span>`;
+ else if(!full(id))t=`<span class="no">❌ ${e(m.first)} ${e(m.last)} จ่ายเงินไม่ครบ (${paid(id)}/${getFee(m)})</span>`;
  else if(S.claims[meal+"_"+id])t=`<span class="no">⚠️ ${e(m.first)} ${e(m.last)} รับ${e(meal)}ไปแล้ว</span>`;
  else{await W("claims/"+meal+"_"+id,{ts:Date.now(),meal});t=`<span class="ok">✅ ${e(m.first)} ${e(m.last)} รับ${e(meal)}ได้</span>`}
  scanMsg=t;if(r)r.innerHTML=t;
