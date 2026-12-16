@@ -111,7 +111,11 @@ function draw(){
  if(tab!="scan")stopScan();
  const f={home,matches,qr,roster,checkin,pay,adm_m,scan,adm_a,set}[tab];
  const a=document.activeElement;
- if(a&&["INPUT","TEXTAREA","SELECT"].includes(a.tagName)&&$("#app").contains(a))return;
+ if(a&&["INPUT","TEXTAREA","SELECT"].includes(a.tagName)&&$("#app").contains(a)){
+  if(tab=="pay"&&a.id=="qp")payList();
+  if(tab=="checkin"&&a.id=="qs")list();
+  return;
+ }
  $("#app").innerHTML=f();
  if(tab=="qr"&&m&&full(m.id)&&window.QRCode)new QRCode($("#qrbox"),{text:m.id,width:200,height:200});
 }
@@ -161,20 +165,33 @@ function qr(){
 }
 function checkin(){
  return`<div class="card"><h2>✅ เช็คชื่อ</h2><input type="date" value="${day}" onchange="day=this.value;draw()">
- <input placeholder="ค้นหาชื่อ" oninput="q=this.value;list()" id="qs"><div class="mu" id="cnt"></div><div class="tw" id="lst"></div></div>`+(setTimeout(list),"");
+ <input placeholder="ค้นหาชื่อ" value="${e(q)}" oninput="q=this.value;list()" id="qs"><div class="mu" id="cnt"></div><div class="tw" id="lst"></div></div>`+(setTimeout(list),"");
 }
 let q="";
 function list(){
  const el=$("#lst");if(!el)return;
- const r=T().filter(m=>(m.first+m.last).includes(q.trim()));
+ const r=T().filter(m=>(m.first+" "+m.last+" "+(m.grade||"")).includes(q.trim()));
  $("#cnt").textContent="มาแล้ว "+T().filter(m=>S.att[day+"_"+m.id]).length+" / "+T().length+" คน (เฉพาะสมาชิกสีเหลือง)";
  el.innerHTML="<table>"+r.map(m=>`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td><button class="sm ${S.att[day+"_"+m.id]?"on":"g"}" onclick="tog('${m.id}')">${S.att[day+"_"+m.id]?"มาแล้ว":"ยังไม่มา"}</button></td></tr>`).join("")+"</table>";
 }
 function tog(id){const k=day+"_"+id;S.att[k]?db.doc("attendance/"+k).delete().catch(()=>alert("ไม่มีสิทธิ์")):W("attendance/"+k,{ts:Date.now()})}
+
+let pq="";
 function pay(){
- return`<div class="card"><h2>💰 การเงิน (ค่าใช้จ่าย ${S.cfg.fee} บาท)</h2><div class="tw"><table><tr><th>ชื่อ</th><th>จ่ายแล้ว</th><th>สถานะ</th><th></th></tr>${T().map(m=>`<tr><td>${e(m.first)} ${e(m.last)}</td><td><input type="number" style="width:90px;margin:0" value="${paid(m.id)}" onchange="W('payments/${m.id}',{amount:+this.value,ts:Date.now()})"></td><td class="${full(m.id)?"ok":"no"}">${full(m.id)?"ครบ":"ค้าง "+(S.cfg.fee-paid(m.id))}</td><td><button class="sm g" onclick="W('payments/${m.id}',{amount:${S.cfg.fee},ts:Date.now()})">จ่ายครบ</button></td></tr>`).join("")}</table></div>
- <p class="mu">รวมจ่ายครบ ${T().filter(m=>full(m.id)).length}/${T().length} คน • เงินที่ได้รับ ${T().reduce((s,m)=>s+paid(m.id),0)} บาท</p></div>`;
+ return`<div class="card"><h2>💰 การเงิน (ค่าใช้จ่าย ${S.cfg.fee} บาท)</h2>
+ <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(pq)}" oninput="pq=this.value;payList()" id="qp">
+ <div class="tw" id="plst"></div>
+ <p class="mu" id="psum"></p></div>`+(setTimeout(payList),"");
 }
+function payList(){
+ const el=$("#plst");if(!el)return;
+ const kw=pq.trim().toLowerCase();
+ const r=T().filter(m=>(m.first+" "+m.last+" "+(m.grade||"")).toLowerCase().includes(kw));
+ el.innerHTML=`<table><tr><th>ชื่อ</th><th>จ่ายแล้ว</th><th>สถานะ</th><th></th></tr>`+(r.map(m=>`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td><input type="number" style="width:90px;margin:0" value="${paid(m.id)}" onchange="W('payments/${m.id}',{amount:+this.value,ts:Date.now()})"></td><td class="${full(m.id)?"ok":"no"}">${full(m.id)?"ครบ":"ค้าง "+(S.cfg.fee-paid(m.id))}</td><td><button class="sm g" onclick="W('payments/${m.id}',{amount:${S.cfg.fee},ts:Date.now()})">จ่ายครบ</button></td></tr>`).join("")||`<tr><td colspan="4" class="mu" style="text-align:center">ไม่พบรายชื่อที่ค้นหา</td></tr>`)+`</table>`;
+ const sum=$("#psum");
+ if(sum)sum.textContent=`รวมจ่ายครบ ${T().filter(m=>full(m.id)).length}/${T().length} คน • เงินที่ได้รับ ${T().reduce((s,m)=>s+paid(m.id),0)} บาท`;
+}
+
 function adm_m(){
  return`<div class="card"><h2>⚽ เพิ่มรายการแข่ง</h2><div class="row"><input id="ms" placeholder="กีฬา"><input id="mt" type="datetime-local"></div><div class="row"><input id="ma" value="สีเหลือง"><input id="mb" placeholder="คู่แข่ง"></div><button onclick="addM()">เพิ่ม</button></div>
  ${S.matches.map(x=>`<div class="card"><b>${e(x.sport)}</b> ${e(x.a)} vs ${e(x.b)}<div class="row"><input type="number" value="${e(x.sa)}" onchange="upM('${x.id}','sa',this.value)"><input type="number" value="${e(x.sb)}" onchange="upM('${x.id}','sb',this.value)"><select onchange="upM('${x.id}','status',this.value)">${["ยังไม่แข่ง","กำลังแข่ง","จบแล้ว"].map(s=>`<option ${s==x.status?"selected":""}>${s}</option>`).join("")}</select><button class="g sm" onclick="db.doc('matches/${x.id}').delete()">ลบ</button></div></div>`).join("")}`;
