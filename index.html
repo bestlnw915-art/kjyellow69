@@ -84,6 +84,7 @@ const $=s=>document.querySelector(s);
 const e=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const S={members:[],payments:{},att:{},matches:[],ann:[],claims:{},cfg:{fee:100,meals:"ข้าวเช้า,ข้าวเที่ยง",bgm:"musickj.mp3"}};
 let db=null,me=null,isAdmin=false,adm=false,tab="home",authMode="login",msg="",day=new Date().toISOString().slice(0,10),scanMsg="",stream=null,scanTimer=null,dbErr="";
+let q="",vq="",pq="";
 
 async function sha(t){
  if(window.crypto&&crypto.subtle){
@@ -96,6 +97,13 @@ const mid=async(f,l)=>(await sha(f.trim()+"|"+l.trim())).slice(0,10);
 const meals=()=>String(S.cfg.meals||"").split(",").map(x=>x.trim()).filter(Boolean);
 const T=()=>S.members.filter(m=>m.team);
 const paid=id=>(+S.payments[id]?.amount||0);
+
+function matchSearch(m,kw){
+ const clean=String(kw||"").trim().toLowerCase().replace(/\s+/g," ");
+ if(!clean)return true;
+ const hay=(String(m.first||"")+" "+String(m.last||"")+" "+String(m.grade||"")).toLowerCase().replace(/\s+/g," ");
+ return clean.split(" ").every(part=>hay.includes(part));
+}
 
 function getFee(memberOrId){
  const m=typeof memberOrId==="string"?S.members.find(x=>x.id===memberOrId):memberOrId;
@@ -204,6 +212,12 @@ function nav(){
  $("#nav").innerHTML=t.map(([k,v])=>`<button class="${tab==k?"on":"g"}" onclick="tab='${k}';draw()">${v}</button>`).join("");
 }
 
+function refreshSubList(){
+ if(tab=="pay")payList();
+ if(tab=="checkin")list();
+ if(tab=="att_view")viewList();
+}
+
 function draw(){
  const m=S.members.find(x=>x.id==me);
  if(!adm&&!["home","matches","att_view","qr"].includes(tab))tab="home";
@@ -215,12 +229,10 @@ function draw(){
  const f={home,matches,att_view,qr,roster,checkin,pay,adm_m,scan,adm_a,set}[tab];
  const a=document.activeElement;
  if(a&&["INPUT","TEXTAREA","SELECT"].includes(a.tagName)&&$("#app").contains(a)){
-  if(tab=="pay"&&a.id=="qp")payList();
-  if(tab=="checkin"&&a.id=="qs")list();
-  if(tab=="att_view"&&a.id=="qv")viewList();
-  return;
+  if(a.id==="qp"||a.id==="qs"||a.id==="qv"){refreshSubList();return}
  }
  $("#app").innerHTML=errBanner+f();
+ refreshSubList();
  if(tab=="qr"&&m&&full(m.id)&&window.QRCode)new QRCode($("#qrbox"),{text:m.id,width:200,height:200});
 }
 
@@ -273,18 +285,16 @@ function matches(){
  <div class="row"><div class="score">${e(x.a)}</div><div class="score">${e(x.sa)} - ${e(x.sb)}</div><div class="score">${e(x.b)}</div></div></div>`).join("")||'<p class="mu">ยังไม่มีรายการแข่ง</p>'}</div>`;
 }
 
-let vq="";
 function att_view(){
  const totalDays=getAttDays().length;
  return`<div class="card"><h2>📋 สถิติการมาของสมาชิกสีเหลือง</h2>
  <p class="mu">เช็คชื่อแล้วทั้งหมด ${totalDays} วัน (ดูได้อย่างเดียว)</p>
- <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(vq)}" oninput="vq=this.value;viewList()" id="qv">
- <div class="tw" id="vlst"></div></div>`+(setTimeout(viewList),"");
+ <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(vq)}" oninput="vq=this.value;viewList()" onkeyup="vq=this.value;viewList()" id="qv">
+ <div class="tw" id="vlst"></div></div>`;
 }
 function viewList(){
  const el=$("#vlst");if(!el)return;
- const kw=vq.trim().toLowerCase();
- const r=T().filter(m=>(m.first+" "+m.last+" "+(m.grade||"")).toLowerCase().includes(kw));
+ const r=T().filter(m=>matchSearch(m,vq));
  el.innerHTML=`<table><tr><th>ชื่อ / ชั้น</th><th>มาแล้ว</th><th>ไม่มา</th></tr>`+(r.map(m=>{
   const s=attSummary(m.id);
   return`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td class="ok">มา ${s.present} วัน</td><td class="no">ไม่มา ${s.absent} วัน</td></tr>`;
@@ -301,13 +311,13 @@ function qr(){
 }
 function checkin(){
  return`<div class="card"><h2>✅ เช็คชื่อ</h2><input type="date" value="${day}" onchange="day=this.value;draw()">
- <input placeholder="ค้นหาชื่อ" value="${e(q)}" oninput="q=this.value;list()" id="qs"><div class="mu" id="cnt"></div><div class="tw" id="lst"></div></div>`+(setTimeout(list),"");
+ <input placeholder="ค้นหาชื่อ" value="${e(q)}" oninput="q=this.value;list()" onkeyup="q=this.value;list()" id="qs"><div class="mu" id="cnt"></div><div class="tw" id="lst"></div></div>`;
 }
-let q="";
 function list(){
  const el=$("#lst");if(!el)return;
- const r=T().filter(m=>(m.first+" "+m.last+" "+(m.grade||"")).toLowerCase().includes(q.trim().toLowerCase()));
- $("#cnt").textContent="มาแล้ว "+T().filter(m=>S.att[day+"_"+m.id]).length+" / "+T().length+" คน (เช็คชื่อแล้ว "+getAttDays().length+" วัน)";
+ const r=T().filter(m=>matchSearch(m,q));
+ const cnt=$("#cnt");
+ if(cnt)cnt.textContent="มาแล้ว "+T().filter(m=>S.att[day+"_"+m.id]).length+" / "+T().length+" คน (เช็คชื่อแล้ว "+getAttDays().length+" วัน)";
  el.innerHTML=`<table><tr><th>ชื่อ / ชั้น</th><th>สรุปวัน</th><th>สถานะวันนี้</th></tr>`+r.map(m=>{
   const s=attSummary(m.id);
   const here=!!S.att[day+"_"+m.id];
@@ -316,17 +326,15 @@ function list(){
 }
 function tog(id){const k=day+"_"+id;S.att[k]?db.doc("attendance/"+k).delete().catch(()=>alert("ไม่มีสิทธิ์")):W("attendance/"+k,{ts:Date.now()})}
 
-let pq="";
 function pay(){
  return`<div class="card"><h2>💰 การเงิน (ม.1–3: 50฿ • ม.4–5: 70฿ • ม.6: 100฿)</h2>
- <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(pq)}" oninput="pq=this.value;payList()" id="qp">
+ <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(pq)}" oninput="pq=this.value;payList()" onkeyup="pq=this.value;payList()" id="qp">
  <div class="tw" id="plst"></div>
- <p class="mu" id="psum"></p></div>`+(setTimeout(payList),"");
+ <p class="mu" id="psum"></p></div>`;
 }
 function payList(){
  const el=$("#plst");if(!el)return;
- const kw=pq.trim().toLowerCase();
- const r=T().filter(m=>(m.first+" "+m.last+" "+(m.grade||"")).toLowerCase().includes(kw));
+ const r=T().filter(m=>matchSearch(m,pq));
  el.innerHTML=`<table><tr><th>ชื่อ / ชั้น</th><th>ยอดที่ต้องจ่าย</th><th>จ่ายแล้ว</th><th>สถานะ</th><th></th></tr>`+(r.map(m=>{
   const need=getFee(m);
   const p=paid(m.id);
