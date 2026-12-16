@@ -29,7 +29,9 @@ input,select,textarea{font:inherit;padding:8px 10px;border:1px solid var(--yd);b
 .pill{display:inline-block;padding:1px 10px;border-radius:99px;background:var(--y);color:#2b2400;font-size:.8rem;font-weight:700}
 .score{font-size:1.4rem;font-weight:800;text-align:center}
 #qr{display:flex;justify-content:center;padding:14px;background:#fff;border-radius:12px;width:max-content;margin:auto}
-video{width:100%;max-height:280px;border-radius:12px;background:#000;object-fit:cover}
+video{width:100%;max-height:260px;border-radius:12px;background:#000;object-fit:cover}
+.bgm-bar{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.15);padding:3px 10px;border-radius:99px;border:1.5px solid var(--bg);margin-right:6px;vertical-align:middle}
+.bgm-bar input[type=range]{width:70px;margin:0;padding:0;accent-color:#ffd60a;cursor:pointer;height:6px;border:none;background:transparent}
 </style><link href="https://fonts.googleapis.com/css2?family=Mitr:wght@500;700&family=Prompt:wght@400;600&display=swap" rel="stylesheet"><style>
 :root{--ink:#1b1600;--bg:#ffe45c;--card:#fffdf0;--bd:#1b1600;--tx:#1b1600;--mu:#6b5a00;--sh:#1b1600;--dot:rgba(27,22,0,.16)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--ink:#ffd60a;--bg:#161200;--card:#241e00;--bd:#ffd60a;--tx:#fff3b0;--mu:#e0c85a;--sh:#000;--dot:rgba(255,214,10,.12)}}
@@ -55,7 +57,18 @@ th{font-family:"Mitr",sans-serif;font-weight:500}
 .stats{display:flex;gap:8px;flex-wrap:wrap}.stats span{background:#fffdf0;border:2px solid #1b1600;border-radius:14px;padding:4px 12px;text-align:center;font-size:.75rem;line-height:1.2}.stats b{display:block;font-family:"Mitr",sans-serif;font-size:1.5rem}
 .ticket{border-style:dashed;position:relative}.ticket::before,.ticket::after{content:"";position:absolute;top:50%;width:22px;height:22px;border-radius:50%;background:var(--bg);border:2.5px solid var(--bd);margin-top:-11px}.ticket::before{left:-13px}.ticket::after{right:-13px}
 </style></head><body>
-<header><div><h1>กีฬาสี สีเหลือง</h1><small>YELLOW TEAM · SPORTS DAY</small></div><div id="who"></div></header>
+<audio id="bgm" loop preload="auto"></audio>
+<header>
+  <div><h1>กีฬาสี สีเหลือง</h1><small>YELLOW TEAM · SPORTS DAY</small></div>
+  <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px">
+    <div class="bgm-bar" id="bgmBox" style="display:none">
+      <button class="sm" id="bgmBtn" onclick="toggleBgm()" title="เล่น/หยุดเพลง">▶️ เพลง</button>
+      <span style="font-size:.85rem">🔊</span>
+      <input type="range" id="bgmVol" min="0" max="1" step="0.05" value="0.5" oninput="setVol(this.value)" title="ปรับระดับเสียง">
+    </div>
+    <div id="who"></div>
+  </div>
+</header>
 <nav id="nav"></nav><main id="app">กำลังโหลด...</main>
 <script>
 const firebaseConfig = {
@@ -71,7 +84,8 @@ firebase.initializeApp(firebaseConfig);
 
 const $=s=>document.querySelector(s);
 const e=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const S={members:[],payments:{},att:{},matches:[],ann:[],claims:{},cfg:{fee:100,meals:"ข้าวเช้า,ข้าวเที่ยง"}};
+// ใส่ลิงก์ไฟล์เพลงเริ่มต้นตรง bgm ได้เลย เช่น "music.mp3" หรือลิงก์ตรงจากเว็บอื่น
+const S={members:[],payments:{},att:{},matches:[],ann:[],claims:{},cfg:{fee:100,meals:"ข้าวเช้า,ข้าวเที่ยง",bgm:"music.mp3"}};
 let db=null,me=null,isAdmin=false,adm=false,tab="home",authMode="login",msg="",day=new Date().toISOString().slice(0,10),scanMsg="",stream=null,scanTimer=null;
 async function sha(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 const mid=async(f,l)=>(await sha(f.trim()+"|"+l.trim())).slice(0,10);
@@ -83,6 +97,35 @@ const dt=s=>new Date(s).toLocaleString("th-TH",{dateStyle:"medium",timeStyle:"sh
 function save(k,v){try{localStorage.setItem(k,v)}catch(_){}}
 function load(k){try{return localStorage.getItem(k)}catch(_){return null}}
 
+// ระบบควบคุมเพลงและระดับเสียง
+function syncBgm(){
+ const au=$("#bgm"),box=$("#bgmBox");
+ if(!au||!box)return;
+ const src=(S.cfg.bgm||"").trim();
+ if(!src){box.style.display="none";au.pause();return}
+ box.style.display="inline-flex";
+ if(au.getAttribute("data-src")!==src){
+  au.setAttribute("data-src",src);
+  au.src=src;
+ }
+ const savedVol=load("yvol");
+ if(savedVol!==null){au.volume=+savedVol;$("#bgmVol").value=savedVol}
+ else{au.volume=0.5}
+}
+function toggleBgm(){
+ const au=$("#bgm"),btn=$("#bgmBtn");
+ if(au.paused){
+  au.play().then(()=>{btn.textContent="⏸️ หยุด"}).catch(()=>alert("เล่นเพลงไม่ได้ ตรวจสอบว่ามีไฟล์เพลงหรือลิงก์ .mp3 ถูกต้อง"));
+ }else{
+  au.pause();btn.textContent="▶️ เพลง";
+ }
+}
+function setVol(v){
+ const au=$("#bgm");
+ if(au)au.volume=+v;
+ save("yvol",v);
+}
+
 async function init(){
  if(load("yadm")=="1")isAdmin=true;adm=isAdmin;
  db=firebase.firestore();
@@ -93,8 +136,9 @@ async function init(){
  sub("claims",d=>{S.claims={};d.forEach(x=>S.claims[x.id]=x.data())});
  sub("matches",d=>S.matches=d.map(x=>({id:x.id,...x.data()})).sort((a,b)=>(a.time||"").localeCompare(b.time||"")));
  sub("announcements",d=>S.ann=d.map(x=>({id:x.id,...x.data()})).sort((a,b)=>b.ts-a.ts));
- sub("config",d=>{const c=d.find(x=>x.id=="main");if(c)S.cfg={...S.cfg,...c.data()}});
+ sub("config",d=>{const c=d.find(x=>x.id=="main");if(c)S.cfg={...S.cfg,...c.data()};syncBgm()});
  const id=load("yid");if(id)me=id;
+ syncBgm();
  draw();
 }
 function nav(){
@@ -113,4 +157,169 @@ function draw(){
  const f={home,matches,qr,roster,checkin,pay,adm_m,scan,adm_a,set}[tab];
  const a=document.activeElement;
  if(a&&["INPUT","TEXTAREA","SELECT"].includes(a.tagName)&&$("#app").contains(a)){
-  if(tab=="pay"&&
+  if(tab=="pay"&&a.id=="qp")payList();
+  if(tab=="checkin"&&a.id=="qs")list();
+  return;
+ }
+ $("#app").innerHTML=f();
+ if(tab=="qr"&&m&&full(m.id)&&window.QRCode)new QRCode($("#qrbox"),{text:m.id,width:200,height:200});
+}
+function auth(){
+ $("#app").innerHTML=`<div class="card"><h2>${{login:"เข้าสู่ระบบ",reg:"สมัครสมาชิก",admin:"🔧 เข้าสู่ระบบหลังบ้าน (แอดมิน)"}[authMode]}</h2>
+ <input id="f" placeholder="ชื่อ">${authMode=="admin"?"":'<input id="l" placeholder="นามสกุล">'}
+ ${authMode=="reg"?'<input id="g" placeholder="ชั้น/ห้อง เช่น ม.5/2">':""}
+ <input id="p" type="password" placeholder="รหัสผ่าน ">
+ <div class="no">${e(msg)}</div>
+ <button onclick="${{login:"login()",reg:"reg()",admin:"adminLogin()"}[authMode]}">${{login:"เข้าสู่ระบบ",reg:"สมัคร",admin:"เข้าหลังบ้าน"}[authMode]}</button>
+ ${authMode!="login"?`<button class="g" onclick="authMode='login';msg='';draw()">← กลับหน้าเข้าสู่ระบบปกติ</button>`:`<button class="g" onclick="authMode='reg';msg='';draw()">ยังไม่มีบัญชี? สมัครสมาชิก</button> <button class="g" onclick="authMode='admin';msg='';draw()">🔧 แอดมิน</button>`}</div>`;
+}
+async function reg(){
+ const f=$("#f").value.trim(),l=$("#l").value.trim(),g=$("#g").value.trim(),p=$("#p").value;
+ if(!f||!l||p.length<4){msg="กรอกชื่อ นามสกุล และรหัสผ่านอย่างน้อย 4 ตัว";return auth()}
+ const id=await mid(f,l);
+ try{const x=await db.doc("members/"+id).get();const o=x.exists?x.data():{};if(o.pass){msg="มีชื่อนี้สมัครแล้ว";return auth()}
+ await db.doc("members/"+id).set({...o,first:f,last:l,grade:g||o.grade||"",pass:await sha(id+p),ts:Date.now()});}
+ catch(_){msg="บันทึกไม่ได้ (ตรวจสอบ Firestore Rules)";return auth()}
+ me=id;save("yid",id);msg="";draw();
+}
+async function login(){
+ const id=await mid($("#f").value,$("#l").value),m=S.members.find(x=>x.id==id);
+ if(!m||m.pass!=await sha(id+$("#p").value)){msg="ชื่อหรือรหัสผ่านไม่ถูกต้อง";return auth()}
+ me=id;save("yid",id);msg="";draw();
+}
+function logout(){me=null;isAdmin=false;adm=false;authMode="login";save("yid","");save("yadm","");draw()}
+const ADM="ed9b514ec5b502e5fbe7f183b19f25074363eb186fef2d356733d44614ec79dd";
+async function adminLogin(){if(await sha($("#f").value.trim()+"|"+$("#p").value)!=ADM){msg="ชื่อหรือรหัสแอดมินไม่ถูกต้อง";return auth()}isAdmin=true;adm=true;tab="checkin";save("yadm","1");msg="";draw()}
+const W=(p,d)=>db.doc(p).set(d).catch(()=>alert("ไม่มีสิทธิ์บันทึก"));
+
+function home(){
+ const m=S.members.find(x=>x.id==me);
+ return`<div class="hero"><div><small>YELLOW TEAM</small><b class="t">กีฬาสี<br>สีเหลือง</b></div><div class="stats"><span><b>${T().length}</b>สมาชิกสี</span><span><b>${T().filter(m=>full(m.id)).length}</b>จ่ายครบ</span><span><b>${T().filter(m=>S.att[day+"_"+m.id]).length}</b>มาวันนี้</span></div></div><div class="card"><h2>📢 ประกาศ</h2>${S.ann.map(a=>`<p><b>${e(a.title)}</b> <span class="mu">${dt(a.ts)}</span><br>${e(a.body)}</p>`).join("")||'<p class="mu">ยังไม่มีประกาศ</p>'}</div>
+ ${m?`<div class="card"><h2>สถานะของฉัน</h2><br>${m.team?'<span class="pill">ทีมสีเหลือง ✓</span><br>':'<span class="no">รอแอดมินเพิ่มชื่อเข้าสีเหลือง</span><br>'}ค่าใช้จ่าย: ${paid(m.id)}/${S.cfg.fee} บาท — ${full(m.id)?'<span class="ok">จ่ายครบแล้ว</span>':'<span class="no">ยังจ่ายไม่ครบ</span>'}</div>`:""}`;
+}
+function matches(){
+ return`<div class="card"><h2>🏆 ผลการแข่งขัน</h2>${S.matches.map(x=>`<div class="card"><span class="pill">${e(x.sport)}</span> <span class="mu">${e(x.time)}</span> <span class="mu">${e(x.status)}</span>
+ <div class="row"><div class="score">${e(x.a)}</div><div class="score">${e(x.sa)} - ${e(x.sb)}</div><div class="score">${e(x.b)}</div></div></div>`).join("")||'<p class="mu">ยังไม่มีรายการแข่ง</p>'}</div>`;
+}
+function qr(){
+ const m=S.members.find(x=>x.id==me);if(!m)return'<div class="card">แอดมินไม่มี QR ส่วนตัว</div>';
+ if(!m.team)return'<div class="card"><h2>🍚 QR รับข้าว</h2><p class="no">ชื่อคุณยังไม่อยู่ในรายชื่อสีเหลือง</p><p class="mu">แจ้งแอดมินเพื่อเพิ่มชื่อเข้าสี</p></div>';
+ if(!full(m.id))return`<div class="card"><h2>🍚 QR รับข้าว</h2><p class="no">ยังจ่ายเงินไม่ครบ (${paid(m.id)}/${S.cfg.fee} บาท) จึงยังไม่สามารถรับ QR ได้</p><p class="mu">ติดต่อฝ่ายการเงินเพื่อชำระเงิน</p></div>`;
+ return`<div class="card ticket" style="text-align:center"><h2>🍚 QR รับข้าว</h2><div id="qrbox" style="display:flex;justify-content:center;background:#fff;width:max-content;margin:auto;padding:12px;border-radius:12px"></div><p>${e(m.first)} ${e(m.last)}<br><span class="mu">รหัส ${m.id}</span></p>
+ <p class="mu">รับแล้ว: ${meals().filter(k=>S.claims[k+"_"+m.id]).map(e).join(", ")||"-"}</p></div>`;
+}
+function checkin(){
+ return`<div class="card"><h2>✅ เช็คชื่อ</h2><input type="date" value="${day}" onchange="day=this.value;draw()">
+ <input placeholder="ค้นหาชื่อ" value="${e(q)}" oninput="q=this.value;list()" id="qs"><div class="mu" id="cnt"></div><div class="tw" id="lst"></div></div>`+(setTimeout(list),"");
+}
+let q="";
+function list(){
+ const el=$("#lst");if(!el)return;
+ const r=T().filter(m=>(m.first+" "+m.last+" "+(m.grade||"")).includes(q.trim()));
+ $("#cnt").textContent="มาแล้ว "+T().filter(m=>S.att[day+"_"+m.id]).length+" / "+T().length+" คน (เฉพาะสมาชิกสีเหลือง)";
+ el.innerHTML="<table>"+r.map(m=>`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td><button class="sm ${S.att[day+"_"+m.id]?"on":"g"}" onclick="tog('${m.id}')">${S.att[day+"_"+m.id]?"มาแล้ว":"ยังไม่มา"}</button></td></tr>`).join("")+"</table>";
+}
+function tog(id){const k=day+"_"+id;S.att[k]?db.doc("attendance/"+k).delete().catch(()=>alert("ไม่มีสิทธิ์")):W("attendance/"+k,{ts:Date.now()})}
+
+let pq="";
+function pay(){
+ return`<div class="card"><h2>💰 การเงิน (ค่าใช้จ่าย ${S.cfg.fee} บาท)</h2>
+ <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(pq)}" oninput="pq=this.value;payList()" id="qp">
+ <div class="tw" id="plst"></div>
+ <p class="mu" id="psum"></p></div>`+(setTimeout(payList),"");
+}
+function payList(){
+ const el=$("#plst");if(!el)return;
+ const kw=pq.trim().toLowerCase();
+ const r=T().filter(m=>(m.first+" "+m.last+" "+(m.grade||"")).toLowerCase().includes(kw));
+ el.innerHTML=`<table><tr><th>ชื่อ</th><th>จ่ายแล้ว</th><th>สถานะ</th><th></th></tr>`+(r.map(m=>`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td><input type="number" style="width:90px;margin:0" value="${paid(m.id)}" onchange="W('payments/${m.id}',{amount:+this.value,ts:Date.now()})"></td><td class="${full(m.id)?"ok":"no"}">${full(m.id)?"ครบ":"ค้าง "+(S.cfg.fee-paid(m.id))}</td><td><button class="sm g" onclick="W('payments/${m.id}',{amount:${S.cfg.fee},ts:Date.now()})">จ่ายครบ</button></td></tr>`).join("")||`<tr><td colspan="4" class="mu" style="text-align:center">ไม่พบรายชื่อที่ค้นหา</td></tr>`)+`</table>`;
+ const sum=$("#psum");
+ if(sum)sum.textContent=`รวมจ่ายครบ ${T().filter(m=>full(m.id)).length}/${T().length} คน • เงินที่ได้รับ ${T().reduce((s,m)=>s+paid(m.id),0)} บาท`;
+}
+
+function adm_m(){
+ return`<div class="card"><h2>⚽ เพิ่มรายการแข่ง</h2><div class="row"><input id="ms" placeholder="กีฬา"><input id="mt" type="datetime-local"></div><div class="row"><input id="ma" value="สีเหลือง"><input id="mb" placeholder="คู่แข่ง"></div><button onclick="addM()">เพิ่ม</button></div>
+ ${S.matches.map(x=>`<div class="card"><b>${e(x.sport)}</b> ${e(x.a)} vs ${e(x.b)}<div class="row"><input type="number" value="${e(x.sa)}" onchange="upM('${x.id}','sa',this.value)"><input type="number" value="${e(x.sb)}" onchange="upM('${x.id}','sb',this.value)"><select onchange="upM('${x.id}','status',this.value)">${["ยังไม่แข่ง","กำลังแข่ง","จบแล้ว"].map(s=>`<option ${s==x.status?"selected":""}>${s}</option>`).join("")}</select><button class="g sm" onclick="db.doc('matches/${x.id}').delete()">ลบ</button></div></div>`).join("")}`;
+}
+function addM(){const v=i=>$("#"+i).value;if(!v("ms"))return;W("matches/m"+Date.now(),{sport:v("ms"),time:v("mt"),a:v("ma"),b:v("mb"),sa:0,sb:0,status:"ยังไม่แข่ง"});$("#ms").value=""}
+function upM(id,k,v){const m=S.matches.find(x=>x.id==id);const{id:_,...d}=m;W("matches/"+id,{...d,[k]:v})}
+function adm_a(){
+ return`<div class="card"><h2>📝 สร้างประกาศ</h2><input id="at" placeholder="หัวข้อ"><textarea id="ab" rows="3" placeholder="รายละเอียด"></textarea><button onclick="addA()">โพสต์</button></div>
+ ${S.ann.map(a=>`<div class="card"><b>${e(a.title)}</b> <button class="g sm" onclick="db.doc('announcements/${a.id}').delete()">ลบ</button><br>${e(a.body)}</div>`).join("")}`;
+}
+async function addBulk(){const ls=$("#bulk").value.split("\n").map(s=>s.trim().split(/\s+/)).filter(a=>a.length>=2);
+ for(const [f,l,g] of ls){const id=await mid(f,l),o=S.members.find(x=>x.id==id);const{id:_,...d}=o||{};await W("members/"+id,{...d,first:f,last:l,grade:g||d.grade||"",pass:d.pass||"",team:true,ts:d.ts||Date.now()})}
+ $("#bulk").value="";document.activeElement.blur();alert("เพิ่ม "+ls.length+" รายชื่อแล้ว");draw()}
+function team(id,v){const m=S.members.find(x=>x.id==id);const{id:_,...d}=m;W("members/"+id,{...d,team:v})}
+function addA(){if(!$("#at").value)return;W("announcements/a"+Date.now(),{title:$("#at").value,body:$("#ab").value,ts:Date.now()});$("#at").value=$("#ab").value=""}
+function set(){
+ return`<div class="card"><h2>⚙️ ตั้งค่า</h2>
+ ค่าใช้จ่ายต่อคน (บาท)<input id="fee" type="number" value="${S.cfg.fee}">
+ มื้ออาหาร (คั่นด้วย ,)<input id="ml" value="${e(S.cfg.meals)}">
+ ไฟล์เพลงประกอบเว็บ (เช่น music.mp3 หรือลิงก์ตรงไฟล์เสียง • เว้นว่างเพื่อปิด)<input id="bgmUrl" placeholder="music.mp3" value="${e(S.cfg.bgm||"")}">
+ <button onclick="W('config/main',{fee:+$('#fee').value,meals:$('#ml').value,bgm:$('#bgmUrl').value.trim()});alert('บันทึกแล้ว')">บันทึก</button></div>`;
+}
+function roster(){
+ return`<div class="card"><h2>➕ เพิ่มชื่อเข้าสีเหลือง</h2><p class="mu">พิมพ์ 1 คนต่อ 1 บรรทัด: ชื่อ นามสกุล ชั้น (เว้นวรรค)</p><textarea id="bulk" rows="5" placeholder="สมชาย ใจดี ม.5/2"></textarea><button onclick="addBulk()">เพิ่มเข้าสี</button></div>
+ <div class="card"><h2>👥 รายชื่อ (อยู่ในสี ${T().length}/${S.members.length})</h2><div class="tw"><table>${S.members.map(m=>`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}${m.pass?"":" · ยังไม่สมัคร"}</span></td><td><button class="sm ${m.team?"on":"g"}" onclick="team('${m.id}',${!m.team})">${m.team?"อยู่ในสี ✓":"+ เข้าสี"}</button></td><td><button class="sm g" onclick="if(confirm('ลบ?'))db.doc('members/${m.id}').delete()">ลบ</button></td></tr>`).join("")}</table></div></div>`;
+}
+let meal="";
+function scan(){
+ const ms=meals();if(!meal)meal=ms[0]||"";
+ return`<div class="card"><h2>📷 สแกนรับข้าว</h2><select onchange="meal=this.value">${ms.map(x=>`<option ${x==meal?"selected":""}>${e(x)}</option>`).join("")}</select>
+ <video id="v" playsinline autoplay muted></video><canvas id="cv" style="display:none"></canvas>
+ <div class="row"><button onclick="startScan()">เปิดกล้องสแกน</button><button class="g" onclick="stopScan()">ปิดกล้อง</button></div>
+ <div class="row"><input id="code" placeholder="หรือพิมพ์รหัส"><button onclick="claim($('#code').value.trim())">ตรวจสอบ</button></div>
+ <h2 id="res">${scanMsg}</h2></div>`;
+}
+async function startScan(){
+ stopScan();
+ const r=$("#res");
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+  scanMsg='<span class="no">❌ ต้องเปิดเว็บผ่าน HTTPS เท่านั้นจึงจะขอสิทธิ์กล้องได้</span>';
+  if(r)r.innerHTML=scanMsg;return;
+ }
+ if(r)r.innerHTML='<span class="mu">กำลังขอสิทธิ์เปิดกล้อง... กด "อนุญาต (Allow)" ที่หน้าจอ</span>';
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+  const v=$("#v");v.setAttribute("playsinline","");v.srcObject=stream;await v.play();
+  if(r)r.innerHTML='<span class="ok">📷 กล้องพร้อมสแกนแล้ว นำ QR มาจ่อหน้ากล้อง</span>';
+  const cv=$("#cv"),ctx=cv.getContext("2d",{willReadFrequently:true});
+  let lastCode="",lastTime=0;
+  scanTimer=setInterval(()=>{
+   if(!stream||v.readyState!==v.HAVE_ENOUGH_DATA)return;
+   cv.width=v.videoWidth;cv.height=v.videoHeight;
+   ctx.drawImage(v,0,0,cv.width,cv.height);
+   const img=ctx.getImageData(0,0,cv.width,cv.height);
+   if(window.jsQR){
+    const qr=jsQR(img.data,img.width,img.height,{inversionAttempts:"dontInvert"});
+    if(qr&&qr.data){
+     const now=Date.now();
+     if(qr.data!==lastCode||now-lastTime>2500){
+      lastCode=qr.data;lastTime=now;
+      claim(qr.data.trim());
+     }
+    }
+   }
+  },300);
+ }catch(err){
+  scanMsg=`<span class="no">❌ เปิดกล้องไม่ได้ (${err.name==="NotAllowedError"?"คุณกดไม่อนุญาตสิทธิ์กล้อง":err.message})</span>`;
+  if(r)r.innerHTML=scanMsg;
+ }
+}
+function stopScan(){
+ if(scanTimer){clearInterval(scanTimer);scanTimer=null}
+ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+ const v=$("#v");if(v)v.srcObject=null;
+}
+async function claim(id){
+ const m=S.members.find(x=>x.id==id),r=$("#res");let t;
+ if(!m)t='<span class="no">❌ ไม่พบรหัสนี้</span>';
+ else if(!m.team)t=`<span class="no">❌ ${e(m.first)} ${e(m.last)} ไม่ได้อยู่ในรายชื่อสีเหลือง</span>`;
+ else if(!full(id))t=`<span class="no">❌ ${e(m.first)} ${e(m.last)} จ่ายเงินไม่ครบ (${paid(id)}/${S.cfg.fee})</span>`;
+ else if(S.claims[meal+"_"+id])t=`<span class="no">⚠️ ${e(m.first)} ${e(m.last)} รับ${e(meal)}ไปแล้ว</span>`;
+ else{await W("claims/"+meal+"_"+id,{ts:Date.now(),meal});t=`<span class="ok">✅ ${e(m.first)} ${e(m.last)} รับ${e(meal)}ได้</span>`}
+ scanMsg=t;if(r)r.innerHTML=t;
+}
+init();
+</script></body></html>
