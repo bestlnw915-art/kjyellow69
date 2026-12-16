@@ -430,7 +430,7 @@ function renderCheckinRows(){
 function tog(id){const k=day+"_"+id;S.att[k]?db.doc("attendance/"+k).delete().catch(()=>alert("ไม่มีสิทธิ์")):W("attendance/"+k,{ts:Date.now()})}
 
 function pay(){
- const subNote=adm?"":" ";
+ const subNote=adm?"":" (ดูได้อย่างเดียว)";
  return`<div class="card"><h2>💰 การเงิน (ม.1–3: 50฿ • ม.4–5: 70฿ • ม.6: 100฿)${subNote}</h2>
  <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(pq)}" oninput="pq=this.value;payList()" onkeyup="pq=this.value;payList()" id="qp">
  <div class="tw" id="plst"></div>
@@ -485,10 +485,12 @@ function roster(){
  return`<div class="card"><h2>➕ เพิ่มชื่อเข้าสีเหลือง</h2><p class="mu">พิมพ์ 1 คนต่อ 1 บรรทัด: ชื่อ นามสกุล ชั้น (เว้นวรรค)</p><textarea id="bulk" rows="5" placeholder="สมชาย ใจดี ม.5/2"></textarea><button onclick="addBulk()">เพิ่มเข้าสี</button></div>
  <div class="card"><h2>👥 รายชื่อ (อยู่ในสี ${T().length}/${S.members.length})</h2><div class="tw"><table>${S.members.map(m=>`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}${m.pass?"":" · ยังไม่สมัคร"}</span></td><td><button class="sm ${m.team?"on":"g"}" onclick="team('${m.id}',${!m.team})">${m.team?"อยู่ในสี ✓":"+ เข้าสี"}</button></td><td><button class="sm g" onclick="if(confirm('ลบ?'))db.doc('members/${m.id}').delete()">ลบ</button></td></tr>`).join("")}</table></div></div>`;
 }
-let meal="";
+let meal="", claiming=false, lastScannedId="", lastScannedAt=0;
 function scan(){
- const ms=meals();if(!meal)meal=ms[0]||"";
- return`<div class="card"><h2>📷 สแกนรับข้าว</h2><select onchange="meal=this.value">${ms.map(x=>`<option ${x==meal?"selected":""}>${e(x)}</option>`).join("")}</select>
+ const ms=meals();
+ if(!ms.includes(meal))meal=ms[0]||"";
+ return`<div class="card"><h2>📷 สแกนรับข้าว</h2>
+ <select onchange="meal=this.value;lastScannedId='';lastScannedAt=0">${ms.map(x=>`<option ${x==meal?"selected":""}>${e(x)}</option>`).join("")}</select>
  <video id="v" playsinline autoplay muted></video><canvas id="cv" style="display:none"></canvas>
  <div class="row"><button onclick="startScan()">เปิดกล้องสแกน</button><button class="g" onclick="stopScan()">ปิดกล้อง</button></div>
  <div class="row"><input id="code" placeholder="หรือพิมพ์รหัส"><button onclick="claim($('#code').value.trim())">ตรวจสอบ</button></div>
@@ -496,6 +498,7 @@ function scan(){
 }
 async function startScan(){
  stopScan();
+ lastScannedId="";lastScannedAt=0;
  const r=$("#res");
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
   scanMsg='<span class="no">❌ ต้องเปิดเว็บผ่าน HTTPS เท่านั้นจึงจะขอสิทธิ์กล้องได้</span>';
@@ -503,27 +506,37 @@ async function startScan(){
  }
  if(r)r.innerHTML='<span class="mu">กำลังขอสิทธิ์เปิดกล้อง... กด "อนุญาต (Allow)" ที่หน้าจอ</span>';
  try{
-  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
-  const v=$("#v");v.setAttribute("playsinline","");v.srcObject=stream;await v.play();
+  stream=await navigator.mediaDevices.getUserMedia({
+   video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},
+   audio:false
+  });
+  const v=$("#v");
+  if(!v){stopScan();return;}
+  v.setAttribute("playsinline","");v.srcObject=stream;await v.play();
   if(r)r.innerHTML='<span class="ok">📷 กล้องพร้อมสแกนแล้ว นำ QR มาจ่อหน้ากล้อง</span>';
   const cv=$("#cv"),ctx=cv.getContext("2d",{willReadFrequently:true});
-  let lastCode="",lastTime=0;
   scanTimer=setInterval(()=>{
-   if(!stream||v.readyState!==v.HAVE_ENOUGH_DATA)return;
-   cv.width=v.videoWidth;cv.height=v.videoHeight;
+   if(!stream||claiming||!v||v.readyState!==v.HAVE_ENOUGH_DATA)return;
+   const vw=v.videoWidth,vh=v.videoHeight;
+   if(!vw||!vh)return;
+   const maxW=640;
+   const scale=vw>maxW?maxW/vw:1;
+   cv.width=Math.round(vw*scale);
+   cv.height=Math.round(vh*scale);
    ctx.drawImage(v,0,0,cv.width,cv.height);
    const img=ctx.getImageData(0,0,cv.width,cv.height);
    if(window.jsQR){
-    const qr=jsQR(img.data,img.width,img.height,{inversionAttempts:"dontInvert"});
+    const qr=jsQR(img.data,img.width,img.height,{inversionAttempts:"attemptBoth"});
     if(qr&&qr.data){
+     const code=qr.data.trim();
      const now=Date.now();
-     if(qr.data!==lastCode||now-lastTime>2500){
-      lastCode=qr.data;lastTime=now;
-      claim(qr.data.trim());
+     if(code&&(code!==lastScannedId||now-lastScannedAt>3000)){
+      lastScannedId=code;lastScannedAt=now;
+      claim(code);
      }
     }
    }
-  },300);
+  },250);
  }catch(err){
   scanMsg=`<span class="no">❌ เปิดกล้องไม่ได้ (${err.name==="NotAllowedError"?"คุณกดไม่อนุญาตสิทธิ์กล้อง":err.message})</span>`;
   if(r)r.innerHTML=scanMsg;
@@ -535,13 +548,36 @@ function stopScan(){
  const v=$("#v");if(v)v.srcObject=null;
 }
 async function claim(id){
- const m=S.members.find(x=>x.id==id),r=$("#res");let t;
- if(!m)t='<span class="no">❌ ไม่พบรหัสนี้</span>';
- else if(!m.team)t=`<span class="no">❌ ${e(m.first)} ${e(m.last)} ไม่ได้อยู่ในรายชื่อสีเหลือง</span>`;
- else if(!full(id))t=`<span class="no">❌ ${e(m.first)} ${e(m.last)} จ่ายเงินไม่ครบ (${paid(id)}/${getFee(m)})</span>`;
- else if(S.claims[meal+"_"+id])t=`<span class="no">⚠️ ${e(m.first)} ${e(m.last)} รับ${e(meal)}ไปแล้ว</span>`;
- else{await W("claims/"+meal+"_"+id,{ts:Date.now(),meal});t=`<span class="ok">✅ ${e(m.first)} ${e(m.last)} รับ${e(meal)}ได้</span>`}
- scanMsg=t;if(r)r.innerHTML=t;
+ const r=$("#res");
+ if(!id){
+  scanMsg='<span class="no">❌ กรุณาสแกน QR หรือกรอกรหัส</span>';
+  if(r)r.innerHTML=scanMsg;return;
+ }
+ const ms=meals();
+ if(!ms.includes(meal))meal=ms[0]||"";
+ if(!meal){
+  scanMsg='<span class="no">❌ ยังไม่ได้ตั้งค่ามื้ออาหาร</span>';
+  if(r)r.innerHTML=scanMsg;return;
+ }
+ if(claiming)return;
+ claiming=true;
+ try{
+  const m=S.members.find(x=>x.id==id);
+  let t;
+  if(!m)t='<span class="no">❌ ไม่พบรหัสนี้</span>';
+  else if(!m.team)t=`<span class="no">❌ ${e(m.first)} ${e(m.last)} ไม่ได้อยู่ในรายชื่อสีเหลือง</span>`;
+  else if(!full(id))t=`<span class="no">❌ ${e(m.first)} ${e(m.last)} จ่ายเงินไม่ครบ (${paid(id)}/${getFee(m)})</span>`;
+  else if(S.claims[meal+"_"+id])t=`<span class="no">⚠️ ${e(m.first)} ${e(m.last)} รับ${e(meal)}ไปแล้ว</span>`;
+  else{
+   await W("claims/"+meal+"_"+id,{ts:Date.now(),meal});
+   S.claims[meal+"_"+id]={ts:Date.now(),meal};
+   t=`<span class="ok">✅ ${e(m.first)} ${e(m.last)} รับ${e(meal)}ได้</span>`;
+  }
+  scanMsg=t;
+  if(r)r.innerHTML=t;
+ }finally{
+  claiming=false;
+ }
 }
 init();
 </script></body></html>
