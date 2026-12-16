@@ -507,35 +507,17 @@ function scan(){
  <div class="row"><input id="code" placeholder="หรือพิมพ์รหัส"><button onclick="claim($('#code').value.trim())">ตรวจสอบ</button></div>
  <h2 id="res">${scanMsg}</h2></div>`;
 }
-function invertImageData(srcImg){
- const out=new ImageData(new Uint8ClampedArray(srcImg.data),srcImg.width,srcImg.height);
- const d=out.data;
- for(let i=0;i<d.length;i+=4){
-  d[i]=255-d[i];
-  d[i+1]=255-d[i+1];
-  d[i+2]=255-d[i+2];
- }
- return out;
-}
-function tryJsQrVariants(cv,ctx){
- if(!window.jsQR||!ctx||!cv.width||!cv.height)return "";
- const raw=ctx.getImageData(0,0,cv.width,cv.height);
- let q=jsQR(raw.data,raw.width,raw.height,{inversionAttempts:"attemptBoth"});
- if(q&&q.data)return q.data.trim();
- const inv=invertImageData(raw);
- q=jsQR(inv.data,inv.width,inv.height,{inversionAttempts:"attemptBoth"});
- if(q&&q.data)return q.data.trim();
- return "";
-}
-async function decodeFromSource(source,cv,ctx){
- if("BarcodeDetector"in window){
+async function decodeFrame(cv,ctx,v){
+ if(barcodeDetector&&v&&v.readyState>=2){
   try{
-   const det=barcodeDetector||new BarcodeDetector({formats:["qr_code"]});
-   const codes=await det.detect(source);
+   const codes=await barcodeDetector.detect(v);
    if(codes&&codes.length&&codes[0].rawValue)return codes[0].rawValue.trim();
   }catch(_){}
  }
- return tryJsQrVariants(cv,ctx);
+ if(!window.jsQR||!ctx||!cv.width||!cv.height)return "";
+ const img=ctx.getImageData(0,0,cv.width,cv.height);
+ const qr=jsQR(img.data,img.width,img.height,{inversionAttempts:"attemptBoth"});
+ return qr&&qr.data?qr.data.trim():"";
 }
 function scanFile(inp){
  const file=inp.files&&inp.files[0];
@@ -545,20 +527,23 @@ function scanFile(inp){
   const im=new Image();
   im.onload=async()=>{
    const cv=$("#cv"),ctx=cv.getContext("2d",{willReadFrequently:true});
-   const attempts=[
-    {sx:0,sy:0,sw:im.width,sh:im.height,maxW:900},
-    {sx:Math.round(im.width*0.1),sy:Math.round(im.height*0.1),sw:Math.round(im.width*0.8),sh:Math.round(im.height*0.8),maxW:900},
-    {sx:Math.round(im.width*0.2),sy:Math.round(im.height*0.15),sw:Math.round(im.width*0.6),sh:Math.round(im.height*0.6),maxW:900}
-   ];
+   const maxW=900,sc=im.width>maxW?maxW/im.width:1;
+   cv.width=Math.max(1,Math.round(im.width*sc));
+   cv.height=Math.max(1,Math.round(im.height*sc));
+   ctx.fillStyle="#ffffff";
+   ctx.fillRect(0,0,cv.width,cv.height);
+   ctx.drawImage(im,0,0,cv.width,cv.height);
    let code="";
-   for(const a of attempts){
-    if(a.sw<=0||a.sh<=0)continue;
-    const sc=a.sw>a.maxW?a.maxW/a.sw:1;
-    cv.width=Math.max(1,Math.round(a.sw*sc));
-    cv.height=Math.max(1,Math.round(a.sh*sc));
-    ctx.drawImage(im,a.sx,a.sy,a.sw,a.sh,0,0,cv.width,cv.height);
-    code=await decodeFromSource(cv,ctx);
-    if(code)break;
+   if("BarcodeDetector"in window){
+    try{
+     const det=new BarcodeDetector({formats:["qr_code"]});
+     const res=await det.detect(im);
+     if(res&&res.length&&res[0].rawValue)code=res[0].rawValue.trim();
+    }catch(_){}
+   }
+   if(!code&&window.jsQR){
+    const qr=jsQR(ctx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:"attemptBoth"});
+    if(qr&&qr.data)code=qr.data.trim();
    }
    if(code)claim(code);
    else{
@@ -611,13 +596,7 @@ async function startScan(){
     cv.width=Math.round(vw*scale);
     cv.height=Math.round(vh*scale);
     ctx.drawImage(v,0,0,cv.width,cv.height);
-    let code=await decodeFromSource(cv,ctx);
-    if(!code&&framesChecked%2===0){
-     const cropW=Math.round(cv.width*0.65),cropH=Math.round(cv.height*0.65);
-     const sx=Math.round((cv.width-cropW)/2),sy=Math.round((cv.height-cropH)/2);
-     ctx.drawImage(v,sx*vw/cv.width,sy*vh/cv.height,cropW*vw/cv.width,cropH*vh/cv.height,0,0,cv.width,cv.height);
-     code=await decodeFromSource(cv,ctx);
-    }
+    const code=await decodeFrame(cv,ctx,v);
     if(code){
      const now=Date.now();
      if(code!==lastScannedId||now-lastScannedAt>3000){
