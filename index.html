@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th"><head><meta charset="utf-8"><title>กีฬาสีโรงเรียนโคกเจริญวิทยา สีเหลือง</title>
+<html lang="th"><head><meta charset="utf-8"><title>กีฬาสี สีเหลือง</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
@@ -43,7 +43,7 @@ header h1{
 header h1::before{
   content:"✦ ";-webkit-text-fill-color:#e5be46;font-size:1rem;vertical-align:middle
 }
-header small{letter-spacing:.24em;font-size:.65rem;color:#d6be6e;display:block;margin-top:2px}
+header small{letter-spacing:.04em;font-size:.78rem;color:#d6be6e;display:block;margin-top:3px}
 header button{
   background:linear-gradient(135deg,#f3d26b,#c89b26)!important;
   color:#191404!important;border:1px solid rgba(255,235,160,.65)!important;
@@ -135,7 +135,7 @@ video{width:100%;max-height:260px;border-radius:14px;background:#000;object-fit:
   background:linear-gradient(90deg,#fff3b8,#e5be46,#c99a24);
   -webkit-background-clip:text;-webkit-text-fill-color:transparent
 }
-.hero small{letter-spacing:.28em;font-weight:600;color:#d8be6a}
+.hero small{letter-spacing:.04em;font-weight:500;color:#d8be6a}
 .stats{display:flex;gap:10px;flex-wrap:wrap}
 .stats span{
   background:rgba(255,246,204,.07);border:1px solid rgba(229,190,70,.32);
@@ -159,7 +159,7 @@ video{width:100%;max-height:260px;border-radius:14px;background:#000;object-fit:
 </head><body>
 <audio id="bgm" loop preload="metadata"></audio>
 <header>
-  <div><h1>กีฬาสี สีเหลือง</h1><small>YELLOW TEAM · SPORTS DAY</small></div>
+  <div><h1>กีฬาสี สีเหลือง</h1><small>คณะสีเหลือง • โรงเรียนโคกเจริญวิทยา ปีการศึกษา 2569</small></div>
   <div style="display:flex;align-items:center;flex-wrap:wrap;gap:7px">
     <div class="bgm-bar" id="bgmBox">
       <button class="sm" id="bgmBtn" onclick="toggleBgm()" title="เล่น/หยุดเพลง">▶️ เพลง</button>
@@ -378,7 +378,7 @@ const W=(p,d)=>db.doc(p).set(d).catch(err=>alert("บันทึกไม่ไ
 function home(){
  const m=S.members.find(x=>x.id==me);
  const myFee=m?getFee(m):+S.cfg.fee;
- return`<div class="hero"><div><small>YELLOW TEAM</small><b class="t">กีฬาสี<br>สีเหลือง</b></div><div class="stats"><span><b>${T().length}</b>สมาชิกสี</span><span><b>${T().filter(m=>full(m.id)).length}</b>จ่ายครบ</span><span><b>${T().filter(m=>S.att[day+"_"+m.id]).length}</b>มาวันนี้</span></div></div><div class="card"><h2>📢 ประกาศ</h2>${S.ann.map(a=>`<p><b>${e(a.title)}</b> <span class="mu">${dt(a.ts)}</span><br>${e(a.body)}</p>`).join("")||'<p class="mu">ยังไม่มีประกาศ</p>'}</div>
+ return`<div class="hero"><div><small>คณะสีเหลือง • โรงเรียนโคกเจริญวิทยา ปีการศึกษา 2569</small><b class="t">กีฬาสี<br>สีเหลือง</b></div><div class="stats"><span><b>${T().length}</b>สมาชิกสี</span><span><b>${T().filter(m=>full(m.id)).length}</b>จ่ายครบ</span><span><b>${T().filter(m=>S.att[day+"_"+m.id]).length}</b>มาวันนี้</span></div></div><div class="card"><h2>📢 ประกาศ</h2>${S.ann.map(a=>`<p><b>${e(a.title)}</b> <span class="mu">${dt(a.ts)}</span><br>${e(a.body)}</p>`).join("")||'<p class="mu">ยังไม่มีประกาศ</p>'}</div>
  ${m?`<div class="card"><h2>สถานะของฉัน</h2><br>${m.team?'<span class="pill">ทีมสีเหลือง ✓</span><br>':'<span class="no">รอแอดมินเพิ่มชื่อเข้าสีเหลือง</span><br>'}ค่าใช้จ่าย: ${paid(m.id)}/${myFee} บาท — ${full(m.id)?'<span class="ok">จ่ายครบแล้ว</span>':'<span class="no">ยังจ่ายไม่ครบ</span>'}</div>`:""}`;
 }
 function matches(){
