@@ -1,8 +1,10 @@
 <!DOCTYPE html>
 <html lang="th"><head><meta charset="utf-8"><title>กีฬาสี สีเหลือง</title>
-<meta name="claude:search" content="เว็บกีฬาสี สีเหลือง ระบบสมัครสมาชิก ล็อกอิน เช็คชื่อ เช็คการจ่ายเงิน ผลการแข่งขัน ประกาศ และสแกน QR รับข้าว มีหลังบ้านสำหรับแอดมิน คล้ายระบบจัดการงานกีฬาสีโรงเรียน">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<!-- Firebase SDK (Compat) -->
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <style>
 :root{--bg:#fffbea;--card:#fff;--tx:#2b2400;--mu:#7a6a1a;--y:#f9c80e;--yd:#c99a00;--bd:#f0dd8a;--ok:#1a8a3a;--no:#c0392b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1c1800;--card:#2a2400;--tx:#fff6c9;--mu:#d6c36a;--bd:#5c4f00}}
@@ -55,6 +57,17 @@ th{font-family:"Mitr",sans-serif;font-weight:500}
 <header><div><h1>กีฬาสี สีเหลือง</h1><small>YELLOW TEAM · SPORTS DAY</small></div><div id="who"></div></header>
 <nav id="nav"></nav><main id="app">กำลังโหลด...</main>
 <script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDMUNcxcjJLJvNiVR5tFtOYzHREH1ZFjDs",
+  authDomain: "kjyellow69.firebaseapp.com",
+  projectId: "kjyellow69",
+  storageBucket: "kjyellow69.firebasestorage.app",
+  messagingSenderId: "526085157117",
+  appId: "1:526085157117:web:2d496a6946ab19787a4e94",
+  measurementId: "G-XQ39HN7B6Q"
+};
+firebase.initializeApp(firebaseConfig);
+
 const $=s=>document.querySelector(s);
 const e=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const S={members:[],payments:{},att:{},matches:[],ann:[],claims:{},cfg:{fee:100,meals:"ข้าวเช้า,ข้าวเที่ยง"}};
@@ -70,11 +83,9 @@ function save(k,v){try{localStorage.setItem(k,v)}catch(_){}}
 function load(k){try{return localStorage.getItem(k)}catch(_){return null}}
 
 async function init(){
- try{const u=await claude.use("user");isAdmin=!!(u&&(await u.isOwner()||await u.canEdit()))}catch(_){}
  if(load("yadm")=="1")isAdmin=true;adm=isAdmin;
- db=await claude.use("db");
- if(!db){$("#app").innerHTML='<div class="card">ต้องเข้าสู่ระบบ claude.ai เพื่อใช้ฐานข้อมูลของเว็บนี้</div>';return}
- const sub=(c,fn)=>db.collection(c).onSnapshot(s=>{fn(s.docs);draw()},()=>{});
+ db=firebase.firestore();
+ const sub=(c,fn)=>db.collection(c).onSnapshot(s=>{fn(s.docs);draw()},err=>{console.error(err);$("#app").innerHTML='<div class="card no">เชื่อมต่อฐานข้อมูลไม่ได้ กรุณาตรวจสอบ Firestore Rules (Test mode)</div>'});
  sub("members",d=>S.members=d.map(x=>({id:x.id,...x.data()})));
  sub("payments",d=>{S.payments={};d.forEach(x=>S.payments[x.id]=x.data())});
  sub("attendance",d=>{S.att={};d.forEach(x=>S.att[x.id]=1)});
@@ -119,7 +130,7 @@ async function reg(){
  const id=await mid(f,l);
  try{const x=await db.doc("members/"+id).get();const o=x.exists?x.data():{};if(o.pass){msg="มีชื่อนี้สมัครแล้ว";return auth()}
  await db.doc("members/"+id).set({...o,first:f,last:l,grade:g||o.grade||"",pass:await sha(id+p),ts:Date.now()});}
- catch(_){msg="บันทึกไม่ได้ (ต้องมีสิทธิ์เขียนข้อมูล)";return auth()}
+ catch(_){msg="บันทึกไม่ได้ (ตรวจสอบ Firestore Rules)";return auth()}
  me=id;save("yid",id);msg="";draw();
 }
 async function login(){
