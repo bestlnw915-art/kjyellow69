@@ -308,8 +308,8 @@ function init(){
 }
 
 function nav(){
- const t=[["home","📢 ประกาศ"],["matches","🏆 ผลแข่ง"],["att_view","📋 สถิติการมา"],["qr","🍚 QR ของฉัน"]];
- if(adm)t.push(["roster","👥 รายชื่อสี"],["checkin","✅ เช็คชื่อ"],["pay","💰 การเงิน"],["adm_m","⚽ จัดแข่ง"],["scan","📷 สแกนรับข้าว"],["adm_a","📝 ประกาศ"],["set","⚙️ ตั้งค่า"]);
+ const t=[["home","📢 ประกาศ"],["matches","🏆 ผลแข่ง"],["att_view","📋 สถิติการมา"],["pay","💰 การเงิน"],["qr","🍚 QR ของฉัน"]];
+ if(adm)t.push(["roster","👥 รายชื่อสี"],["checkin","✅ เช็คชื่อ"],["adm_m","⚽ จัดแข่ง"],["scan","📷 สแกนรับข้าว"],["adm_a","📝 ประกาศ"],["set","⚙️ ตั้งค่า"]);
  $("#nav").innerHTML=t.map(([k,v])=>`<button class="${tab==k?"on":"g"}" onclick="tab='${k}';draw()">${v}</button>`).join("");
 }
 
@@ -321,7 +321,7 @@ function refreshSubList(){
 
 function draw(){
  const m=S.members.find(x=>x.id==me);
- if(!adm&&!["home","matches","att_view","qr"].includes(tab))tab="home";
+ if(!adm&&!["home","matches","att_view","pay","qr"].includes(tab))tab="home";
  $("#who").innerHTML=(m?e(m.first)+" "+e(m.last):isAdmin?"แอดมิน":"")+(isAdmin?` <button class="sm" style="background:#2b2400;color:#fff" onclick="adm=!adm;tab='home';draw()">${adm?"↩ กลับหน้าปกติ":"🔧 เข้าหลังบ้าน"}</button>`:"")+(m||isAdmin?` <button class="g sm" onclick="logout()">ออกจากระบบ</button>`:"");
  nav();
  const errBanner=dbErr?`<div class="card no">${e(dbErr)}</div>`:"";
@@ -430,7 +430,8 @@ function renderCheckinRows(){
 function tog(id){const k=day+"_"+id;S.att[k]?db.doc("attendance/"+k).delete().catch(()=>alert("ไม่มีสิทธิ์")):W("attendance/"+k,{ts:Date.now()})}
 
 function pay(){
- return`<div class="card"><h2>💰 การเงิน (ม.1–3: 50฿ • ม.4–5: 70฿ • ม.6: 100฿)</h2>
+ const subNote=adm?"":" (ดูได้อย่างเดียว)";
+ return`<div class="card"><h2>💰 การเงิน (ม.1–3: 50฿ • ม.4–5: 70฿ • ม.6: 100฿)${subNote}</h2>
  <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(pq)}" oninput="pq=this.value;payList()" onkeyup="pq=this.value;payList()" id="qp">
  <div class="tw" id="plst"></div>
  <p class="mu" id="psum"></p></div>`+(setTimeout(payList,0),"");
@@ -439,12 +440,21 @@ function payList(){
  const el=$("#plst");if(!el)return;
  const inp=$("#qp");if(inp)pq=inp.value;
  const r=T().filter(m=>matchSearch(m,pq));
- el.innerHTML=`<table><tr><th>ชื่อ / ชั้น</th><th>ยอดที่ต้องจ่าย</th><th>จ่ายแล้ว</th><th>สถานะ</th><th></th></tr>`+(r.map(m=>{
-  const need=getFee(m);
-  const p=paid(m.id);
-  const ok=p>=need;
-  return`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td>${need} บาท</td><td><input type="number" style="width:90px;margin:0" value="${p}" onchange="W('payments/${m.id}',{amount:+this.value,ts:Date.now()})"></td><td class="${ok?"ok":"no"}">${ok?"ครบ":"ค้าง "+(need-p)}</td><td><button class="sm g" onclick="W('payments/${m.id}',{amount:${need},ts:Date.now()})">จ่ายครบ</button></td></tr>`;
- }).join("")||`<tr><td colspan="5" class="mu" style="text-align:center">ไม่พบรายชื่อที่ค้นหา</td></tr>`)+`</table>`;
+ if(adm){
+  el.innerHTML=`<table><tr><th>ชื่อ / ชั้น</th><th>ยอดที่ต้องจ่าย</th><th>จ่ายแล้ว</th><th>สถานะ</th><th></th></tr>`+(r.map(m=>{
+   const need=getFee(m);
+   const p=paid(m.id);
+   const ok=p>=need;
+   return`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td>${need} บาท</td><td><input type="number" style="width:90px;margin:0" value="${p}" onchange="W('payments/${m.id}',{amount:+this.value,ts:Date.now()})"></td><td class="${ok?"ok":"no"}">${ok?"ครบ":"ค้าง "+(need-p)}</td><td><button class="sm g" onclick="W('payments/${m.id}',{amount:${need},ts:Date.now()})">จ่ายครบ</button></td></tr>`;
+  }).join("")||`<tr><td colspan="5" class="mu" style="text-align:center">ไม่พบรายชื่อที่ค้นหา</td></tr>`)+`</table>`;
+ }else{
+  el.innerHTML=`<table><tr><th>ชื่อ / ชั้น</th><th>ยอดที่ต้องจ่าย</th><th>จ่ายแล้ว</th><th>สถานะ</th></tr>`+(r.map(m=>{
+   const need=getFee(m);
+   const p=paid(m.id);
+   const ok=p>=need;
+   return`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td>${need} บาท</td><td>${p} บาท</td><td class="${ok?"ok":"no"}">${ok?"ครบ":"ค้าง "+(need-p)}</td></tr>`;
+  }).join("")||`<tr><td colspan="4" class="mu" style="text-align:center">ไม่พบรายชื่อที่ค้นหา</td></tr>`)+`</table>`;
+ }
  const sum=$("#psum");
  if(sum)sum.textContent=`รวมจ่ายครบ ${T().filter(m=>full(m.id)).length}/${T().length} คน • เงินที่ได้รับ ${T().reduce((s,m)=>s+paid(m.id),0)} บาท`;
 }
