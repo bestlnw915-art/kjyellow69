@@ -113,7 +113,7 @@ tr:last-child td{border-bottom:none}
 }
 .score{font-family:"Mitr",sans-serif;font-size:1.75rem;text-align:center;color:var(--gold)}
 #qr{display:flex;justify-content:center;padding:14px;background:#fff;border-radius:14px;width:max-content;margin:auto}
-video{width:100%;max-height:260px;border-radius:14px;background:#000;object-fit:cover;border:1px solid var(--bd)}
+video{width:100%;max-height:280px;border-radius:14px;background:#000;object-fit:cover;border:1.5px solid var(--bd)}
 .bgm-bar{
   display:inline-flex;align-items:center;gap:7px;
   background:rgba(255,255,255,.07);padding:4px 12px;border-radius:999px;
@@ -332,6 +332,11 @@ function draw(){
  if(a&&["INPUT","TEXTAREA","SELECT"].includes(a.tagName)&&$("#app").contains(a)){
   if(a.id==="qp"||a.id==="qs"||a.id==="qv"){refreshSubList();return}
  }
+ if(tab=="scan"&&stream&&$("#v")){
+  const res=$("#res");
+  if(res&&scanMsg)res.innerHTML=scanMsg;
+  return;
+ }
  $("#app").innerHTML=errBanner+f();
  refreshSubList();
  if(tab=="qr"&&m&&full(m.id)&&window.QRCode)new QRCode($("#qrbox"),{text:m.id,width:200,height:200});
@@ -485,21 +490,57 @@ function roster(){
  return`<div class="card"><h2>➕ เพิ่มชื่อเข้าสีเหลือง</h2><p class="mu">พิมพ์ 1 คนต่อ 1 บรรทัด: ชื่อ นามสกุล ชั้น (เว้นวรรค)</p><textarea id="bulk" rows="5" placeholder="สมชาย ใจดี ม.5/2"></textarea><button onclick="addBulk()">เพิ่มเข้าสี</button></div>
  <div class="card"><h2>👥 รายชื่อ (อยู่ในสี ${T().length}/${S.members.length})</h2><div class="tw"><table>${S.members.map(m=>`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}${m.pass?"":" · ยังไม่สมัคร"}</span></td><td><button class="sm ${m.team?"on":"g"}" onclick="team('${m.id}',${!m.team})">${m.team?"อยู่ในสี ✓":"+ เข้าสี"}</button></td><td><button class="sm g" onclick="if(confirm('ลบ?'))db.doc('members/${m.id}').delete()">ลบ</button></td></tr>`).join("")}</table></div></div>`;
 }
-let meal="", claiming=false, lastScannedId="", lastScannedAt=0;
+let meal="", claiming=false, lastScannedId="", lastScannedAt=0, framesChecked=0;
 function scan(){
  const ms=meals();
  if(!ms.includes(meal))meal=ms[0]||"";
  return`<div class="card"><h2>📷 สแกนรับข้าว</h2>
  <select onchange="meal=this.value;lastScannedId='';lastScannedAt=0">${ms.map(x=>`<option ${x==meal?"selected":""}>${e(x)}</option>`).join("")}</select>
- <video id="v" playsinline autoplay muted></video><canvas id="cv" style="display:none"></canvas>
- <div class="row"><button onclick="startScan()">เปิดกล้องสแกน</button><button class="g" onclick="stopScan()">ปิดกล้อง</button></div>
+ <video id="v" playsinline autoplay muted></video>
+ <canvas id="cv" style="display:none"></canvas>
+ <div class="mu" id="scanTick" style="margin:6px 0">กล้องยังไม่ได้เปิด</div>
+ <div class="row">
+  <button onclick="startScan()">เปิดกล้องสแกน</button>
+  <button class="g" onclick="stopScan()">ปิดกล้อง</button>
+  <label class="btn g" style="text-align:center;margin:0">🖼️ เลือกรูป QR<input type="file" accept="image/*" style="display:none" onchange="scanFile(this)"></label>
+ </div>
  <div class="row"><input id="code" placeholder="หรือพิมพ์รหัส"><button onclick="claim($('#code').value.trim())">ตรวจสอบ</button></div>
  <h2 id="res">${scanMsg}</h2></div>`;
 }
+function decodeFromImageData(img){
+ if(!window.jsQR||!img)return null;
+ return jsQR(img.data,img.width,img.height,{inversionAttempts:"attemptBoth"});
+}
+function scanFile(inp){
+ const file=inp.files&&inp.files[0];
+ if(!file)return;
+ const r=$("#res"),reader=new FileReader();
+ reader.onload=ev=>{
+  const im=new Image();
+  im.onload=()=>{
+   const cv=$("#cv"),ctx=cv.getContext("2d",{willReadFrequently:true});
+   const maxW=900,sc=im.width>maxW?maxW/im.width:1;
+   cv.width=Math.max(1,Math.round(im.width*sc));
+   cv.height=Math.max(1,Math.round(im.height*sc));
+   ctx.fillStyle="#ffffff";
+   ctx.fillRect(0,0,cv.width,cv.height);
+   ctx.drawImage(im,0,0,cv.width,cv.height);
+   const qr=decodeFromImageData(ctx.getImageData(0,0,cv.width,cv.height));
+   if(qr&&qr.data)claim(qr.data.trim());
+   else{
+    scanMsg='<span class="no">❌ อ่าน QR โค้ดจากรูปนี้ไม่สำเร็จ ลองถ่ายให้ชัดขึ้นหรือกรอกรหัส</span>';
+    if(r)r.innerHTML=scanMsg;
+   }
+  };
+  im.src=ev.target.result;
+ };
+ reader.readAsDataURL(file);
+ inp.value="";
+}
 async function startScan(){
  stopScan();
- lastScannedId="";lastScannedAt=0;
- const r=$("#res");
+ lastScannedId="";lastScannedAt=0;framesChecked=0;
+ const r=$("#res"),tk=$("#scanTick");
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
   scanMsg='<span class="no">❌ ต้องเปิดเว็บผ่าน HTTPS เท่านั้นจึงจะขอสิทธิ์กล้องได้</span>';
   if(r)r.innerHTML=scanMsg;return;
@@ -507,36 +548,44 @@ async function startScan(){
  if(r)r.innerHTML='<span class="mu">กำลังขอสิทธิ์เปิดกล้อง... กด "อนุญาต (Allow)" ที่หน้าจอ</span>';
  try{
   stream=await navigator.mediaDevices.getUserMedia({
-   video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},
+   video:{facingMode:{ideal:"environment"}},
    audio:false
   });
   const v=$("#v");
   if(!v){stopScan();return;}
-  v.setAttribute("playsinline","");v.srcObject=stream;await v.play();
+  v.setAttribute("playsinline","");
+  v.muted=true;
+  v.srcObject=stream;
+  await v.play();
   if(r)r.innerHTML='<span class="ok">📷 กล้องพร้อมสแกนแล้ว นำ QR มาจ่อหน้ากล้อง</span>';
   const cv=$("#cv"),ctx=cv.getContext("2d",{willReadFrequently:true});
   scanTimer=setInterval(()=>{
-   if(!stream||claiming||!v||v.readyState!==v.HAVE_ENOUGH_DATA)return;
+   if(!stream||claiming||!v)return;
    const vw=v.videoWidth,vh=v.videoHeight;
-   if(!vw||!vh)return;
+   if(!vw||!vh||v.readyState<2)return;
+   framesChecked++;
+   const tick=$("#scanTick");
+   if(tick)tick.textContent=`กำลังสแกน... (${vw}×${vh} • ตรวจแล้ว ${framesChecked} เฟรม)`;
    const maxW=640;
    const scale=vw>maxW?maxW/vw:1;
    cv.width=Math.round(vw*scale);
    cv.height=Math.round(vh*scale);
    ctx.drawImage(v,0,0,cv.width,cv.height);
-   const img=ctx.getImageData(0,0,cv.width,cv.height);
-   if(window.jsQR){
-    const qr=jsQR(img.data,img.width,img.height,{inversionAttempts:"attemptBoth"});
-    if(qr&&qr.data){
-     const code=qr.data.trim();
-     const now=Date.now();
-     if(code&&(code!==lastScannedId||now-lastScannedAt>3000)){
-      lastScannedId=code;lastScannedAt=now;
-      claim(code);
-     }
+   let qr=decodeFromImageData(ctx.getImageData(0,0,cv.width,cv.height));
+   if(!qr&&framesChecked%4===0){
+    cv.width=vw;cv.height=vh;
+    ctx.drawImage(v,0,0,vw,vh);
+    qr=decodeFromImageData(ctx.getImageData(0,0,vw,vh));
+   }
+   if(qr&&qr.data){
+    const code=qr.data.trim();
+    const now=Date.now();
+    if(code&&(code!==lastScannedId||now-lastScannedAt>3000)){
+     lastScannedId=code;lastScannedAt=now;
+     claim(code);
     }
    }
-  },250);
+  },220);
  }catch(err){
   scanMsg=`<span class="no">❌ เปิดกล้องไม่ได้ (${err.name==="NotAllowedError"?"คุณกดไม่อนุญาตสิทธิ์กล้อง":err.message})</span>`;
   if(r)r.innerHTML=scanMsg;
@@ -546,6 +595,7 @@ function stopScan(){
  if(scanTimer){clearInterval(scanTimer);scanTimer=null}
  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
  const v=$("#v");if(v)v.srcObject=null;
+ const tick=$("#scanTick");if(tick)tick.textContent="ปิดกล้องแล้ว";
 }
 async function claim(id){
  const r=$("#res");
