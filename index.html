@@ -290,10 +290,11 @@ function att_view(){
  return`<div class="card"><h2>📋 สถิติการมาของสมาชิกสีเหลือง</h2>
  <p class="mu">เช็คชื่อแล้วทั้งหมด ${totalDays} วัน (ดูได้อย่างเดียว)</p>
  <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(vq)}" oninput="vq=this.value;viewList()" onkeyup="vq=this.value;viewList()" id="qv">
- <div class="tw" id="vlst"></div></div>`;
+ <div class="tw" id="vlst"></div></div>`+(setTimeout(viewList,0),"");
 }
 function viewList(){
  const el=$("#vlst");if(!el)return;
+ const inp=$("#qv");if(inp)vq=inp.value;
  const r=T().filter(m=>matchSearch(m,vq));
  el.innerHTML=`<table><tr><th>ชื่อ / ชั้น</th><th>มาแล้ว</th><th>ไม่มา</th></tr>`+(r.map(m=>{
   const s=attSummary(m.id);
@@ -311,10 +312,11 @@ function qr(){
 }
 function checkin(){
  return`<div class="card"><h2>✅ เช็คชื่อ</h2><input type="date" value="${day}" onchange="day=this.value;draw()">
- <input placeholder="ค้นหาชื่อ" value="${e(q)}" oninput="q=this.value;list()" onkeyup="q=this.value;list()" id="qs"><div class="mu" id="cnt"></div><div class="tw" id="lst"></div></div>`;
+ <input placeholder="ค้นหาชื่อ" value="${e(q)}" oninput="q=this.value;list()" onkeyup="q=this.value;list()" id="qs"><div class="mu" id="cnt"></div><div class="tw" id="lst"></div></div>`+(setTimeout(list,0),"");
 }
 function list(){
  const el=$("#lst");if(!el)return;
+ const inp=$("#qs");if(inp)q=inp.value;
  const r=T().filter(m=>matchSearch(m,q));
  const cnt=$("#cnt");
  if(cnt)cnt.textContent="มาแล้ว "+T().filter(m=>S.att[day+"_"+m.id]).length+" / "+T().length+" คน (เช็คชื่อแล้ว "+getAttDays().length+" วัน)";
@@ -330,10 +332,11 @@ function pay(){
  return`<div class="card"><h2>💰 การเงิน (ม.1–3: 50฿ • ม.4–5: 70฿ • ม.6: 100฿)</h2>
  <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(pq)}" oninput="pq=this.value;payList()" onkeyup="pq=this.value;payList()" id="qp">
  <div class="tw" id="plst"></div>
- <p class="mu" id="psum"></p></div>`;
+ <p class="mu" id="psum"></p></div>`+(setTimeout(payList,0),"");
 }
 function payList(){
  const el=$("#plst");if(!el)return;
+ const inp=$("#qp");if(inp)pq=inp.value;
  const r=T().filter(m=>matchSearch(m,pq));
  el.innerHTML=`<table><tr><th>ชื่อ / ชั้น</th><th>ยอดที่ต้องจ่าย</th><th>จ่ายแล้ว</th><th>สถานะ</th><th></th></tr>`+(r.map(m=>{
   const need=getFee(m);
