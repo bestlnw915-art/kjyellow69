@@ -214,7 +214,7 @@ function nav(){
 
 function refreshSubList(){
  if(tab=="pay")payList();
- if(tab=="checkin")list();
+ if(tab=="checkin")renderCheckinRows();
  if(tab=="att_view")viewList();
 }
 
@@ -312,19 +312,19 @@ function qr(){
 }
 function checkin(){
  return`<div class="card"><h2>✅ เช็คชื่อ</h2><input type="date" value="${day}" onchange="day=this.value;draw()">
- <input placeholder="ค้นหาชื่อ" value="${e(q)}" oninput="q=this.value;list()" onkeyup="q=this.value;list()" id="qs"><div class="mu" id="cnt"></div><div class="tw" id="lst"></div></div>`+(setTimeout(list,0),"");
+ <input placeholder="ค้นหาชื่อ" value="${e(q)}" oninput="q=this.value;renderCheckinRows()" onkeyup="q=this.value;renderCheckinRows()" id="qs"><div class="mu" id="cnt"></div><div class="tw" id="lst"></div></div>`+(setTimeout(renderCheckinRows,0),"");
 }
-function list(){
+function renderCheckinRows(){
  const el=$("#lst");if(!el)return;
  const inp=$("#qs");if(inp)q=inp.value;
  const r=T().filter(m=>matchSearch(m,q));
  const cnt=$("#cnt");
  if(cnt)cnt.textContent="มาแล้ว "+T().filter(m=>S.att[day+"_"+m.id]).length+" / "+T().length+" คน (เช็คชื่อแล้ว "+getAttDays().length+" วัน)";
- el.innerHTML=`<table><tr><th>ชื่อ / ชั้น</th><th>สรุปวัน</th><th>สถานะวันนี้</th></tr>`+r.map(m=>{
+ el.innerHTML=`<table><tr><th>ชื่อ / ชั้น</th><th>สรุปวัน</th><th>สถานะวันนี้</th></tr>`+(r.map(m=>{
   const s=attSummary(m.id);
   const here=!!S.att[day+"_"+m.id];
   return`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td><span class="ok">มา ${s.present}</span> / <span class="no">ไม่มา ${s.absent}</span></td><td><button class="sm ${here?"on":"g"}" onclick="tog('${m.id}')">${here?"มาแล้ว":"ยังไม่มา"}</button></td></tr>`;
- }).join("")+"</table>";
+ }).join("")||`<tr><td colspan="3" class="mu" style="text-align:center">ไม่พบรายชื่อที่ค้นหา</td></tr>`)+`</table>`;
 }
 function tog(id){const k=day+"_"+id;S.att[k]?db.doc("attendance/"+k).delete().catch(()=>alert("ไม่มีสิทธิ์")):W("attendance/"+k,{ts:Date.now()})}
 
