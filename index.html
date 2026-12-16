@@ -109,7 +109,6 @@ function getFee(memberOrId){
 }
 const full=id=>paid(id)>=getFee(id);
 
-// คำนวณจำนวนวันที่มาและไม่มาของสมาชิกแต่ละคน
 function getAttDays(){
  const set=new Set();
  Object.keys(S.att||{}).forEach(k=>{
@@ -226,8 +225,9 @@ function draw(){
 }
 
 function auth(banner=""){
+ const firstPlaceholder=authMode=="reg"?"ชื่อ (เช่น เด็กชายสมชาย หรือ นายสมชาย)":"ชื่อ";
  $("#app").innerHTML=`${banner}<div class="card"><h2>${{login:"เข้าสู่ระบบ",reg:"สมัครสมาชิก",admin:"🔧 เข้าสู่ระบบหลังบ้าน (แอดมิน)"}[authMode]}</h2>
- <input id="f" placeholder="ชื่อ">${authMode=="admin"?"":'<input id="l" placeholder="นามสกุล">'}
+ <input id="f" placeholder="${firstPlaceholder}">${authMode=="admin"?"":'<input id="l" placeholder="นามสกุล">'}
  ${authMode=="reg"?'<input id="g" placeholder="ชั้น/ห้อง เช่น ม.5/2">':""}
  <input id="p" type="password" placeholder="รหัสผ่าน ">
  <div class="no">${e(msg)}</div>
@@ -273,7 +273,6 @@ function matches(){
  <div class="row"><div class="score">${e(x.a)}</div><div class="score">${e(x.sa)} - ${e(x.sb)}</div><div class="score">${e(x.b)}</div></div></div>`).join("")||'<p class="mu">ยังไม่มีรายการแข่ง</p>'}</div>`;
 }
 
-// หน้าสถิติการมาสำหรับผู้ใช้ทั่วไป (ดูได้อย่างเดียว เช็คชื่อไม่ได้)
 let vq="";
 function att_view(){
  const totalDays=getAttDays().length;
