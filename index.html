@@ -56,11 +56,11 @@ th{font-family:"Mitr",sans-serif;font-weight:500}
 .stats{display:flex;gap:8px;flex-wrap:wrap}.stats span{background:#fffdf0;border:2px solid #1b1600;border-radius:14px;padding:4px 12px;text-align:center;font-size:.75rem;line-height:1.2}.stats b{display:block;font-family:"Mitr",sans-serif;font-size:1.5rem}
 .ticket{border-style:dashed;position:relative}.ticket::before,.ticket::after{content:"";position:absolute;top:50%;width:22px;height:22px;border-radius:50%;background:var(--bg);border:2.5px solid var(--bd);margin-top:-11px}.ticket::before{left:-13px}.ticket::after{right:-13px}
 </style></head><body>
-<audio id="bgm" loop preload="auto"></audio>
+<audio id="bgm" loop preload="metadata"></audio>
 <header>
   <div><h1>กีฬาสี สีเหลือง</h1><small>YELLOW TEAM · SPORTS DAY</small></div>
   <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px">
-    <div class="bgm-bar" id="bgmBox" style="display:none">
+    <div class="bgm-bar" id="bgmBox">
       <button class="sm" id="bgmBtn" onclick="toggleBgm()" title="เล่น/หยุดเพลง">▶️ เพลง</button>
       <span style="font-size:.85rem">🔊</span>
       <input type="range" id="bgmVol" min="0" max="1" step="0.05" value="0.5" oninput="setVol(this.value)" title="ปรับระดับเสียง">
@@ -82,7 +82,7 @@ const firebaseConfig = {
 
 const $=s=>document.querySelector(s);
 const e=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const S={members:[],payments:{},att:{},matches:[],ann:[],claims:{},cfg:{fee:100,meals:"ข้าวเช้า,ข้าวเที่ยง",bgm:"music.mp3"}};
+const S={members:[],payments:{},att:{},matches:[],ann:[],claims:{},cfg:{fee:100,meals:"ข้าวเช้า,ข้าวเที่ยง",bgm:"musickj.mp3"}};
 let db=null,me=null,isAdmin=false,adm=false,tab="home",authMode="login",msg="",day=new Date().toISOString().slice(0,10),scanMsg="",stream=null,scanTimer=null,dbErr="";
 
 async function sha(t){
@@ -104,12 +104,15 @@ function load(k){try{return localStorage.getItem(k)}catch(_){return null}}
 function syncBgm(){
  const au=$("#bgm"),box=$("#bgmBox");
  if(!au||!box)return;
- const src=(S.cfg.bgm||"").trim();
+ let src=(S.cfg.bgm||"").trim();
+ if(src==="music.mp3")src="musickj.mp3";
  if(!src){box.style.display="none";au.pause();return}
  box.style.display="inline-flex";
  if(au.getAttribute("data-src")!==src){
   au.setAttribute("data-src",src);
   au.src=src;
+  au.load();
+  $("#bgmBtn").textContent="▶️ เพลง";
  }
  const savedVol=load("yvol");
  if(savedVol!==null){au.volume=+savedVol;$("#bgmVol").value=savedVol}
@@ -117,8 +120,12 @@ function syncBgm(){
 }
 function toggleBgm(){
  const au=$("#bgm"),btn=$("#bgmBtn");
+ const src=au.getAttribute("data-src")||"musickj.mp3";
  if(au.paused){
-  au.play().then(()=>{btn.textContent="⏸️ หยุด"}).catch(()=>alert("เล่นเพลงไม่ได้ ตรวจสอบว่าอัปโหลดไฟล์ music.mp3 ไว้ใน GitHub แล้ว"));
+  if(!au.src||au.error){au.src=src;au.load();}
+  au.play().then(()=>{btn.textContent="⏸️ หยุด"}).catch(err=>{
+   alert("เล่นไฟล์ ["+src+"] ไม่ได้ ("+err.name+")\n\nลองเช็กโดยเปิดลิงก์:\nhttps://bestlnw915-art.github.io/kjyellow69/"+src);
+  });
  }else{
   au.pause();btn.textContent="▶️ เพลง";
  }
@@ -289,7 +296,7 @@ function set(){
  return`<div class="card"><h2>⚙️ ตั้งค่า</h2>
  ค่าใช้จ่ายต่อคน (บาท)<input id="fee" type="number" value="${S.cfg.fee}">
  มื้ออาหาร (คั่นด้วย ,)<input id="ml" value="${e(S.cfg.meals)}">
- ไฟล์เพลงประกอบเว็บ (เช่น music.mp3 หรือลิงก์ตรงไฟล์เสียง • เว้นว่างเพื่อปิด)<input id="bgmUrl" placeholder="music.mp3" value="${e(S.cfg.bgm||"")}">
+ ไฟล์เพลงประกอบเว็บ (เช่น musickj.mp3 • เว้นว่างเพื่อปิด)<input id="bgmUrl" placeholder="musickj.mp3" value="${e(S.cfg.bgm||"musickj.mp3")}">
  <button onclick="W('config/main',{fee:+$('#fee').value,meals:$('#ml').value,bgm:$('#bgmUrl').value.trim()});alert('บันทึกแล้ว')">บันทึก</button></div>`;
 }
 function roster(){
