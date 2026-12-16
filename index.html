@@ -3,7 +3,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
-<!-- Firebase SDK (Compat) -->
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <style>
@@ -80,16 +79,21 @@ const firebaseConfig = {
   appId: "1:526085157117:web:2d496a6946ab19787a4e94",
   measurementId: "G-XQ39HN7B6Q"
 };
-firebase.initializeApp(firebaseConfig);
 
 const $=s=>document.querySelector(s);
 const e=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-// ใส่ลิงก์ไฟล์เพลงเริ่มต้นตรง bgm ได้เลย เช่น "music.mp3" หรือลิงก์ตรงจากเว็บอื่น
 const S={members:[],payments:{},att:{},matches:[],ann:[],claims:{},cfg:{fee:100,meals:"ข้าวเช้า,ข้าวเที่ยง",bgm:"music.mp3"}};
-let db=null,me=null,isAdmin=false,adm=false,tab="home",authMode="login",msg="",day=new Date().toISOString().slice(0,10),scanMsg="",stream=null,scanTimer=null;
-async function sha(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+let db=null,me=null,isAdmin=false,adm=false,tab="home",authMode="login",msg="",day=new Date().toISOString().slice(0,10),scanMsg="",stream=null,scanTimer=null,dbErr="";
+
+async function sha(t){
+ if(window.crypto&&crypto.subtle){
+  const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));
+  return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
+ }
+ return btoa(unescape(encodeURIComponent(t)));
+}
 const mid=async(f,l)=>(await sha(f.trim()+"|"+l.trim())).slice(0,10);
-const meals=()=>S.cfg.meals.split(",").map(x=>x.trim()).filter(Boolean);
+const meals=()=>String(S.cfg.meals||"").split(",").map(x=>x.trim()).filter(Boolean);
 const T=()=>S.members.filter(m=>m.team);
 const paid=id=>(+S.payments[id]?.amount||0);
 const full=id=>paid(id)>=+S.cfg.fee;
@@ -97,7 +101,6 @@ const dt=s=>new Date(s).toLocaleString("th-TH",{dateStyle:"medium",timeStyle:"sh
 function save(k,v){try{localStorage.setItem(k,v)}catch(_){}}
 function load(k){try{return localStorage.getItem(k)}catch(_){return null}}
 
-// ระบบควบคุมเพลงและระดับเสียง
 function syncBgm(){
  const au=$("#bgm"),box=$("#bgmBox");
  if(!au||!box)return;
@@ -115,7 +118,7 @@ function syncBgm(){
 function toggleBgm(){
  const au=$("#bgm"),btn=$("#bgmBtn");
  if(au.paused){
-  au.play().then(()=>{btn.textContent="⏸️ หยุด"}).catch(()=>alert("เล่นเพลงไม่ได้ ตรวจสอบว่ามีไฟล์เพลงหรือลิงก์ .mp3 ถูกต้อง"));
+  au.play().then(()=>{btn.textContent="⏸️ หยุด"}).catch(()=>alert("เล่นเพลงไม่ได้ ตรวจสอบว่าอัปโหลดไฟล์ music.mp3 ไว้ใน GitHub แล้ว"));
  }else{
   au.pause();btn.textContent="▶️ เพลง";
  }
@@ -126,10 +129,31 @@ function setVol(v){
  save("yvol",v);
 }
 
-async function init(){
- if(load("yadm")=="1")isAdmin=true;adm=isAdmin;
- db=firebase.firestore();
- const sub=(c,fn)=>db.collection(c).onSnapshot(s=>{fn(s.docs);draw()},err=>{console.error(err);$("#app").innerHTML='<div class="card no">เชื่อมต่อฐานข้อมูลไม่ได้ กรุณาตรวจสอบ Firestore Rules (Test mode)</div>'});
+function init(){
+ try{
+  if(!window.firebase){
+   $("#app").innerHTML='<div class="card no">โหลด Firebase ไม่สำเร็จ กรุณารีเฟรชหน้าเว็บ</div>';
+   return;
+  }
+  if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
+  db=firebase.firestore();
+ }catch(err){
+  $("#app").innerHTML='<div class="card no">เริ่มต้นระบบผิดพลาด: '+e(err.message)+'</div>';
+  return;
+ }
+
+ if(load("yadm")=="1")isAdmin=true;
+ adm=isAdmin;
+ const id=load("yid");
+ if(id)me=id;
+
+ syncBgm();
+ draw();
+
+ const sub=(c,fn)=>db.collection(c).onSnapshot(
+  s=>{dbErr="";fn(s.docs);draw()},
+  err=>{console.error(err);dbErr="⚠️ เชื่อมต่อฐานข้อมูลไม่ได้ ("+err.code+") กรุณาเปิด Firestore Rules เป็น allow read, write: if true;";draw()}
+ );
  sub("members",d=>S.members=d.map(x=>({id:x.id,...x.data()})));
  sub("payments",d=>{S.payments={};d.forEach(x=>S.payments[x.id]=x.data())});
  sub("attendance",d=>{S.att={};d.forEach(x=>S.att[x.id]=1)});
@@ -137,22 +161,21 @@ async function init(){
  sub("matches",d=>S.matches=d.map(x=>({id:x.id,...x.data()})).sort((a,b)=>(a.time||"").localeCompare(b.time||"")));
  sub("announcements",d=>S.ann=d.map(x=>({id:x.id,...x.data()})).sort((a,b)=>b.ts-a.ts));
  sub("config",d=>{const c=d.find(x=>x.id=="main");if(c)S.cfg={...S.cfg,...c.data()};syncBgm()});
- const id=load("yid");if(id)me=id;
- syncBgm();
- draw();
 }
+
 function nav(){
  const t=[["home","📢 ประกาศ"],["matches","🏆 ผลแข่ง"],["qr","🍚 QR ของฉัน"]];
  if(adm)t.push(["roster","👥 รายชื่อสี"],["checkin","✅ เช็คชื่อ"],["pay","💰 การเงิน"],["adm_m","⚽ จัดแข่ง"],["scan","📷 สแกนรับข้าว"],["adm_a","📝 ประกาศ"],["set","⚙️ ตั้งค่า"]);
  $("#nav").innerHTML=t.map(([k,v])=>`<button class="${tab==k?"on":"g"}" onclick="tab='${k}';draw()">${v}</button>`).join("");
 }
+
 function draw(){
- if(!db)return;
  const m=S.members.find(x=>x.id==me);
  if(!adm&&!["home","matches","qr"].includes(tab))tab="home";
  $("#who").innerHTML=(m?e(m.first)+" "+e(m.last):isAdmin?"แอดมิน":"")+(isAdmin?` <button class="sm" style="background:#2b2400;color:#fff" onclick="adm=!adm;tab='home';draw()">${adm?"↩ กลับหน้าปกติ":"🔧 เข้าหลังบ้าน"}</button>`:"")+(m||isAdmin?` <button class="g sm" onclick="logout()">ออกจากระบบ</button>`:"");
  nav();
- if(!m&&!isAdmin){$("#nav").innerHTML="";return auth()}
+ const errBanner=dbErr?`<div class="card no">${e(dbErr)}</div>`:"";
+ if(!m&&!isAdmin){$("#nav").innerHTML="";return auth(errBanner)}
  if(tab!="scan")stopScan();
  const f={home,matches,qr,roster,checkin,pay,adm_m,scan,adm_a,set}[tab];
  const a=document.activeElement;
@@ -161,11 +184,12 @@ function draw(){
   if(tab=="checkin"&&a.id=="qs")list();
   return;
  }
- $("#app").innerHTML=f();
+ $("#app").innerHTML=errBanner+f();
  if(tab=="qr"&&m&&full(m.id)&&window.QRCode)new QRCode($("#qrbox"),{text:m.id,width:200,height:200});
 }
-function auth(){
- $("#app").innerHTML=`<div class="card"><h2>${{login:"เข้าสู่ระบบ",reg:"สมัครสมาชิก",admin:"🔧 เข้าสู่ระบบหลังบ้าน (แอดมิน)"}[authMode]}</h2>
+
+function auth(banner=""){
+ $("#app").innerHTML=`${banner}<div class="card"><h2>${{login:"เข้าสู่ระบบ",reg:"สมัครสมาชิก",admin:"🔧 เข้าสู่ระบบหลังบ้าน (แอดมิน)"}[authMode]}</h2>
  <input id="f" placeholder="ชื่อ">${authMode=="admin"?"":'<input id="l" placeholder="นามสกุล">'}
  ${authMode=="reg"?'<input id="g" placeholder="ชั้น/ห้อง เช่น ม.5/2">':""}
  <input id="p" type="password" placeholder="รหัสผ่าน ">
@@ -173,24 +197,33 @@ function auth(){
  <button onclick="${{login:"login()",reg:"reg()",admin:"adminLogin()"}[authMode]}">${{login:"เข้าสู่ระบบ",reg:"สมัคร",admin:"เข้าหลังบ้าน"}[authMode]}</button>
  ${authMode!="login"?`<button class="g" onclick="authMode='login';msg='';draw()">← กลับหน้าเข้าสู่ระบบปกติ</button>`:`<button class="g" onclick="authMode='reg';msg='';draw()">ยังไม่มีบัญชี? สมัครสมาชิก</button> <button class="g" onclick="authMode='admin';msg='';draw()">🔧 แอดมิน</button>`}</div>`;
 }
+
 async function reg(){
  const f=$("#f").value.trim(),l=$("#l").value.trim(),g=$("#g").value.trim(),p=$("#p").value;
  if(!f||!l||p.length<4){msg="กรอกชื่อ นามสกุล และรหัสผ่านอย่างน้อย 4 ตัว";return auth()}
  const id=await mid(f,l);
- try{const x=await db.doc("members/"+id).get();const o=x.exists?x.data():{};if(o.pass){msg="มีชื่อนี้สมัครแล้ว";return auth()}
- await db.doc("members/"+id).set({...o,first:f,last:l,grade:g||o.grade||"",pass:await sha(id+p),ts:Date.now()});}
- catch(_){msg="บันทึกไม่ได้ (ตรวจสอบ Firestore Rules)";return auth()}
+ try{
+  const x=await db.doc("members/"+id).get();
+  const o=x.exists?x.data():{};
+  if(o.pass){msg="มีชื่อนี้สมัครแล้ว";return auth()}
+  await db.doc("members/"+id).set({...o,first:f,last:l,grade:g||o.grade||"",pass:await sha(id+p),ts:Date.now()});
+ }catch(err){msg="บันทึกไม่ได้ ("+err.code+")";return auth()}
  me=id;save("yid",id);msg="";draw();
 }
+
 async function login(){
  const id=await mid($("#f").value,$("#l").value),m=S.members.find(x=>x.id==id);
  if(!m||m.pass!=await sha(id+$("#p").value)){msg="ชื่อหรือรหัสผ่านไม่ถูกต้อง";return auth()}
  me=id;save("yid",id);msg="";draw();
 }
+
 function logout(){me=null;isAdmin=false;adm=false;authMode="login";save("yid","");save("yadm","");draw()}
 const ADM="ed9b514ec5b502e5fbe7f183b19f25074363eb186fef2d356733d44614ec79dd";
-async function adminLogin(){if(await sha($("#f").value.trim()+"|"+$("#p").value)!=ADM){msg="ชื่อหรือรหัสแอดมินไม่ถูกต้อง";return auth()}isAdmin=true;adm=true;tab="checkin";save("yadm","1");msg="";draw()}
-const W=(p,d)=>db.doc(p).set(d).catch(()=>alert("ไม่มีสิทธิ์บันทึก"));
+async function adminLogin(){
+ if(await sha($("#f").value.trim()+"|"+$("#p").value)!=ADM){msg="ชื่อหรือรหัสแอดมินไม่ถูกต้อง";return auth()}
+ isAdmin=true;adm=true;tab="checkin";save("yadm","1");msg="";draw();
+}
+const W=(p,d)=>db.doc(p).set(d).catch(err=>alert("บันทึกไม่ได้ ("+err.code+")"));
 
 function home(){
  const m=S.members.find(x=>x.id==me);
