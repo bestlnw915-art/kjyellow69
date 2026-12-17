@@ -560,19 +560,32 @@ function qr(){
 }
 function checkin(){
  return`<div class="card"><h2>✅ เช็คชื่อ</h2><input type="date" value="${day}" onchange="day=this.value;draw()">
- <input placeholder="ค้นหาชื่อ" value="${e(q)}" oninput="q=this.value;renderCheckinRows()" onkeyup="q=this.value;renderCheckinRows()" id="qs"><div class="mu" id="cnt"></div><div class="tw" id="lst"></div></div>`+(setTimeout(renderCheckinRows,0),"");
+ <input placeholder="ค้นหาชื่อ" value="${e(q)}" oninput="q=this.value;renderCheckinRows()" onkeyup="q=this.value;renderCheckinRows()" id="qs"><div class="mu" id="cnt"></div><div id="lst" style="display:grid;gap:10px;margin-top:10px"></div></div>`+(setTimeout(renderCheckinRows,0),"");
 }
+
 function renderCheckinRows(){
  const el=$("#lst");if(!el)return;
  const inp=$("#qs");if(inp)q=inp.value;
  const r=T().filter(m=>matchSearch(m,q));
  const cnt=$("#cnt");
  if(cnt)cnt.textContent="มาแล้ว "+T().filter(m=>S.att[day+"_"+m.id]).length+" / "+T().length+" คน (เช็คชื่อแล้ว "+getAttDays().length+" วัน)";
- el.innerHTML=`<table><tr><th>ชื่อ / ชั้น</th><th>สรุปวัน</th><th>สถานะวันนี้</th></tr>`+(r.map(m=>{
+ if(!r.length){
+  el.innerHTML=`<div class="mu" style="text-align:center;padding:12px">ไม่พบรายชื่อที่ค้นหา</div>`;
+  return;
+ }
+ el.innerHTML=r.map(m=>{
   const s=attSummary(m.id);
   const here=!!S.att[day+"_"+m.id];
-  return`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td><span class="ok">มา ${s.present}</span> / <span class="no">ไม่มา ${s.absent}</span></td><td><button class="sm ${here?"on":"g"}" onclick="tog('${m.id}')">${here?"มาแล้ว":"ยังไม่มา"}</button></td></tr>`;
- }).join("")||`<tr><td colspan="3" class="mu" style="text-align:center">ไม่พบรายชื่อที่ค้นหา</td></tr>`)+`</table>`;
+  return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04);display:flex;flex-direction:column;gap:8px">
+   <div>
+    <div style="font-weight:700">${e(m.first)} ${e(m.last)}</div>
+    <div class="mu">${e(m.grade||"-")} • <span class="ok">มา ${s.present} วัน</span> / <span class="no">ไม่มา ${s.absent} วัน</span></div>
+   </div>
+   <div style="display:flex;gap:8px;align-items:center">
+    <button class="sm ${here?"on":"g"}" style="white-space:nowrap" onclick="tog('${m.id}')">${here?"มาแล้ว ✓":"ยังไม่มา"}</button>
+   </div>
+  </div>`;
+ }).join("");
 }
 function tog(id){const k=day+"_"+id;S.att[k]?db.doc("attendance/"+k).delete().catch(()=>alert("ไม่มีสิทธิ์")):W("attendance/"+k,{ts:Date.now()})}
 
@@ -657,7 +670,19 @@ function set(){
 }
 function roster(){
  return`<div class="card"><h2>➕ เพิ่มชื่อเข้าสีเหลือง</h2><p class="mu">พิมพ์ 1 คนต่อ 1 บรรทัด: ชื่อ นามสกุล ชั้น (เว้นวรรค)</p><textarea id="bulk" rows="5" placeholder="สมชาย ใจดี ม.5/2"></textarea><button onclick="addBulk()">เพิ่มเข้าสี</button></div>
- <div class="card"><h2>👥 รายชื่อ (อยู่ในสี ${T().length}/${S.members.length})</h2><div class="tw"><table>${S.members.map(m=>`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}${m.pass?"":" · ยังไม่สมัคร"}</span></td><td><button class="sm ${m.team?"on":"g"}" onclick="team('${m.id}',${!m.team})">${m.team?"อยู่ในสี ✓":"+ เข้าสี"}</button></td><td><button class="sm g" onclick="if(confirm('ลบ?'))db.doc('members/${m.id}').delete()">ลบ</button></td></tr>`).join("")}</table></div></div>`;
+ <div class="card"><h2>👥 รายชื่อ (อยู่ในสี ${T().length}/${S.members.length})</h2><div style="display:grid;gap:10px;margin-top:8px">${S.members.map(m=>{
+  const statusTxt=m.pass?"สมัครแล้ว":"ยังไม่สมัคร";
+  return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04);display:flex;flex-direction:column;gap:8px">
+   <div>
+    <div style="font-weight:700">${e(m.first)} ${e(m.last)}</div>
+    <div class="mu">${e(m.grade||"-")} • ${statusTxt}</div>
+   </div>
+   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <button class="sm ${m.team?"on":"g"}" style="white-space:nowrap" onclick="team('${m.id}',${!m.team})">${m.team?"อยู่ในสี ✓":"+ เข้าสี"}</button>
+    <button class="sm g" style="white-space:nowrap" onclick="if(confirm('ลบ?'))db.doc('members/${m.id}').delete()">ลบ</button>
+   </div>
+  </div>`;
+ }).join("")||`<div class="mu" style="text-align:center;padding:12px">ยังไม่มีรายชื่อ</div>`}</div></div>`;
 }
 let meal="", claiming=false, lastScannedId="", lastScannedAt=0, framesChecked=0, barcodeDetector=null;
 function scan(){
