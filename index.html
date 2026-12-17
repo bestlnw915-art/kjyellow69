@@ -682,18 +682,50 @@ function payList(){
 function adm_m(){
  return`<div class="card"><h2>⚽ เพิ่มรายการแข่ง</h2>
  <div class="row"><input id="ms" placeholder="กีฬา เช่น ฟุตบอล / วอลเลย์บอล"><input id="mt" type="datetime-local"></div>
- <div class="row">
-  <select id="mlv"><option value="ม.ต้น">ม.ต้น</option><option value="ม.ปลาย">ม.ปลาย</option><option value="">รวมทุกระดับชั้น</option></select>
-  <select id="mg"><option value="ชาย">ชาย</option><option value="หญิง">หญิง</option><option value="รวม/ไม่ระบุ">รวม/ไม่ระบุ</option></select>
+ <div style="display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 10px">
+  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="lvJunior" style="width:auto;margin:0" checked> ม.ต้น</label>
+  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="lvSenior" style="width:auto;margin:0"> ม.ปลาย</label>
  </div>
- <div class="row"><input id="ma" value="สีเหลือง"><input id="mb" placeholder="คู่แข่ง"></div>
+ <div class="row">
+  <select id="mg" onchange="document.getElementById('mgCustom').style.display=this.value==='custom'?'block':'none'">
+   <option value="ชาย">ชาย</option>
+   <option value="หญิง">หญิง</option>
+   <option value="ผสม">ผสม</option>
+   <option value="รวม/ไม่ระบุ">รวม/ไม่ระบุ</option>
+   <option value="custom">+ พิมพ์เอง...</option>
+  </select>
+  <input id="mgCustom" placeholder="ระบุประเภท เช่น คู่ผสม" style="display:none">
+  <input id="ma" value="สีเหลือง"><input id="mb" placeholder="คู่แข่ง">
+ </div>
  <button onclick="addM()">เพิ่ม</button></div>
  ${S.matches.map(x=>{
   const meta=[x.level,x.gender].filter(Boolean).join(" · ");
   return`<div class="card"><b>${e(x.sport)}</b>${meta?` <span class="pill">${e(meta)}</span>`:""} ${e(x.a)} vs ${e(x.b)}<div class="row"><input type="number" value="${e(x.sa)}" onchange="upM('${x.id}','sa',this.value)"><input type="number" value="${e(x.sb)}" onchange="upM('${x.id}','sb',this.value)"><select onchange="upM('${x.id}','status',this.value)">${["ยังไม่แข่ง","กำลังแข่ง","จบแล้ว"].map(s=>`<option ${s==x.status?"selected":""}>${s}</option>`).join("")}</select><button class="g sm" onclick="db.doc('matches/${x.id}').delete()">ลบ</button></div></div>`;
  }).join("")}`;
 }
-function addM(){const v=i=>$("#"+i).value;if(!v("ms"))return;W("matches/m"+Date.now(),{sport:v("ms"),time:v("mt"),level:v("mlv"),gender:v("mg"),a:v("ma"),b:v("mb"),sa:0,sb:0,status:"ยังไม่แข่ง"});$("#ms").value=""}
+
+function addM(){
+ const v=i=>$("#"+i).value;
+ if(!v("ms").trim())return;
+ const picked=[];
+ if($("#lvJunior")?.checked)picked.push("ม.ต้น");
+ if($("#lvSenior")?.checked)picked.push("ม.ปลาย");
+ const level=picked.length?picked.join(" + "):"รวมทุกระดับชั้น";
+ const rawGender=v("mg");
+ const gender=rawGender==="custom"?(v("mgCustom").trim()||"รวม/ไม่ระบุ"):rawGender;
+ W("matches/m"+Date.now(),{
+  sport:v("ms").trim(),
+  time:v("mt"),
+  level,
+  gender,
+  a:v("ma").trim()||"สีเหลือง",
+  b:v("mb").trim(),
+  sa:0,sb:0,
+  status:"ยังไม่แข่ง"
+ });
+ $("#ms").value="";
+ if($("#mgCustom"))$("#mgCustom").value="";
+}
 function upM(id,k,v){const m=S.matches.find(x=>x.id==id);const{id:_,...d}=m;W("matches/"+id,{...d,[k]:v})}
 function adm_a(){
  return`<div class="card"><h2>📝 สร้างประกาศ</h2><input id="at" placeholder="หัวข้อ"><textarea id="ab" rows="3" placeholder="รายละเอียด"></textarea><button onclick="addA()">โพสต์</button></div>
