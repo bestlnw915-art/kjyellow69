@@ -764,6 +764,31 @@ function saveM(id){
  editingMatchId = null;
 }
 
+function editM(id){
+ editingMatchId = (editingMatchId === id) ? null : id;
+ draw();
+}
+
+function saveM(id){
+ const sport = ($("#es_"+id)?.value || "").trim();
+ if(!sport) return;
+ const picked = [];
+ if($("#elj_"+id)?.checked) picked.push("ม.ต้น");
+ if($("#els_"+id)?.checked) picked.push("ม.ปลาย");
+ const level = picked.length ? picked.join(" + ") : "รวมทุกระดับชั้น";
+ const rawG = $("#eg_"+id)?.value || "รวม/ไม่ระบุ";
+ const gender = rawG === "custom" ? (($("#egc_"+id)?.value || "").trim() || "รวม/ไม่ระบุ") : rawG;
+ db.doc("matches/"+id).update({
+  sport,
+  time: $("#et_"+id)?.value || "",
+  level,
+  gender,
+  a: ($("#ea_"+id)?.value || "").trim() || "สีเหลือง",
+  b: ($("#eb_"+id)?.value || "").trim()
+ });
+ editingMatchId = null;
+}
+
 function addM(){
  const v=i=>$("#"+i).value;
  if(!v("ms").trim())return;
