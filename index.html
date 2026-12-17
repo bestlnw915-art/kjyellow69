@@ -522,18 +522,33 @@ function matches(){
 function att_view(){
  const totalDays=getAttDays().length;
  return`<div class="card"><h2>📋 สถิติการมาของสมาชิกสีเหลือง</h2>
- <p class="mu">เช็คชื่อแล้วทั้งหมด ${totalDays} วัน (ดูได้อย่างเดียว)</p>
+ <p class="mu">เช็คชื่อแล้วทั้งหมด ${totalDays} วัน </p>
  <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(vq)}" oninput="vq=this.value;viewList()" onkeyup="vq=this.value;viewList()" id="qv">
- <div class="tw" id="vlst"></div></div>`+(setTimeout(viewList,0),"");
+ <div id="vlst" style="display:grid;gap:10px;margin-top:8px"></div></div>`+(setTimeout(viewList,0),"");
 }
+
 function viewList(){
  const el=$("#vlst");if(!el)return;
  const inp=$("#qv");if(inp)vq=inp.value;
  const r=T().filter(m=>matchSearch(m,vq));
- el.innerHTML=`<table><tr><th>ชื่อ / ชั้น</th><th>มาแล้ว</th><th>ไม่มา</th></tr>`+(r.map(m=>{
+ if(!r.length){
+  el.innerHTML=`<div class="mu" style="text-align:center;padding:12px">ไม่พบรายชื่อที่ค้นหา</div>`;
+  return;
+ }
+  
+ el.innerHTML=r.map(m=>{
   const s=attSummary(m.id);
-  return`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td class="ok">มา ${s.present} วัน</td><td class="no">ไม่มา ${s.absent} วัน</td></tr>`;
- }).join("")||`<tr><td colspan="3" class="mu" style="text-align:center">ไม่พบรายชื่อที่ค้นหา</td></tr>`)+`</table>`;
+  return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+   <div>
+    <div style="font-weight:700">${e(m.first)} ${e(m.last)}</div>
+    <div class="mu">${e(m.grade||"-")}</div>
+   </div>
+   <div style="display:flex;gap:12px;align-items:center;white-space:nowrap">
+    <span class="ok">มา ${s.present} วัน</span>
+    <span class="no">ไม่มา ${s.absent} วัน</span>
+   </div>
+  </div>`;
+ }).join("");
 }
 
 function qr(){
@@ -563,7 +578,7 @@ function renderCheckinRows(){
 function tog(id){const k=day+"_"+id;S.att[k]?db.doc("attendance/"+k).delete().catch(()=>alert("ไม่มีสิทธิ์")):W("attendance/"+k,{ts:Date.now()})}
 
 function pay(){
- const subNote=adm?"":" (ดูได้อย่างเดียว)";
+ const subNote=adm?"":" ";
  return`<div class="card"><h2>💰 การเงิน (ม.1–3: 50฿ • ม.4–5: 70฿ • ม.6: 100฿)${subNote}</h2>
  <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(pq)}" oninput="pq=this.value;payList()" onkeyup="pq=this.value;payList()" id="qp">
  <div id="plst" style="display:grid;gap:10px;margin-top:8px"></div>
