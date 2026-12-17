@@ -549,21 +549,6 @@ function viewList(){
   </div>`;
  }).join("");
 }
-  
- el.innerHTML=r.map(m=>{
-  const s=attSummary(m.id);
-  return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-   <div>
-    <div style="font-weight:700">${e(m.first)} ${e(m.last)}</div>
-    <div class="mu">${e(m.grade||"-")}</div>
-   </div>
-   <div style="display:flex;gap:12px;align-items:center;white-space:nowrap">
-    <span class="ok">มา ${s.present} วัน</span>
-    <span class="no">ไม่มา ${s.absent} วัน</span>
-   </div>
-  </div>`;
- }).join("");
-}
 
 function qr(){
  const m=S.members.find(x=>x.id==me);if(!m)return'<div class="card">แอดมินไม่มี QR ส่วนตัว</div>';
