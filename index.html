@@ -679,6 +679,8 @@ function payList(){
  if(sum)sum.textContent=`รวมจ่ายครบ ${T().filter(m=>full(m.id)).length}/${T().length} คน • เงินที่ได้รับ ${T().reduce((s,m)=>s+paid(m.id),0)} บาท`;
 }
 
+let editingMatchId = null;
+
 function adm_m(){
  return`<div class="card"><h2>⚽ เพิ่มรายการแข่ง</h2>
  <div class="row"><input id="ms" placeholder="กีฬา เช่น ฟุตบอล / วอลเลย์บอล"><input id="mt" type="datetime-local"></div>
@@ -700,8 +702,66 @@ function adm_m(){
  <button onclick="addM()">เพิ่ม</button></div>
  ${S.matches.map(x=>{
   const meta=[x.level,x.gender].filter(Boolean).join(" · ");
-  return`<div class="card"><b>${e(x.sport)}</b>${meta?` <span class="pill">${e(meta)}</span>`:""} ${e(x.a)} vs ${e(x.b)}<div class="row"><input type="number" value="${e(x.sa)}" onchange="upM('${x.id}','sa',this.value)"><input type="number" value="${e(x.sb)}" onchange="upM('${x.id}','sb',this.value)"><select onchange="upM('${x.id}','status',this.value)">${["ยังไม่แข่ง","กำลังแข่ง","จบแล้ว"].map(s=>`<option ${s==x.status?"selected":""}>${s}</option>`).join("")}</select><button class="g sm" onclick="db.doc('matches/${x.id}').delete()">ลบ</button></div></div>`;
+  const isEdit = editingMatchId === x.id;
+  const hasJ = (x.level||"").includes("ม.ต้น");
+  const hasS = (x.level||"").includes("ม.ปลาย");
+  const presetG = ["ชาย","หญิง","ผสม","รวม/ไม่ระบุ"].includes(x.gender);
+  return`<div class="card">
+   <b>${e(x.sport)}</b>${meta?` <span class="pill">${e(meta)}</span>`:""} ${e(x.a)} vs ${e(x.b)}
+   <div class="row" style="margin-top:8px">
+    <input type="number" value="${e(x.sa)}" onchange="upM('${x.id}','sa',this.value)">
+    <input type="number" value="${e(x.sb)}" onchange="upM('${x.id}','sb',this.value)">
+    <select onchange="upM('${x.id}','status',this.value)">${["ยังไม่แข่ง","กำลังแข่ง","จบแล้ว"].map(s=>`<option ${s==x.status?"selected":""}>${s}</option>`).join("")}</select>
+    <button class="g sm" onclick="editM('${x.id}')">${isEdit?"ปิดฟอร์ม":"แก้ไข"}</button>
+    <button class="g sm" onclick="db.doc('matches/${x.id}').delete()">ลบ</button>
+   </div>
+   ${isEdit?`<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--bd)">
+    <div class="row"><input id="es_${x.id}" value="${e(x.sport)}" placeholder="ชื่อกีฬา"><input id="et_${x.id}" type="datetime-local" value="${e(x.time||"")}"></div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 10px">
+     <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="elj_${x.id}" style="width:auto;margin:0" ${hasJ?"checked":""}> ม.ต้น</label>
+     <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="els_${x.id}" style="width:auto;margin:0" ${hasS?"checked":""}> ม.ปลาย</label>
+    </div>
+    <div class="row">
+     <select id="eg_${x.id}" onchange="document.getElementById('egc_${x.id}').style.display=this.value==='custom'?'block':'none'">
+      ${["ชาย","หญิง","ผสม","รวม/ไม่ระบุ"].map(g=>`<option value="${g}" ${presetG&&x.gender===g?"selected":""}>${g}</option>`).join("")}
+      <option value="custom" ${!presetG?"selected":""}>+ พิมพ์เอง...</option>
+     </select>
+     <input id="egc_${x.id}" value="${!presetG?e(x.gender||""):""}" placeholder="ระบุประเภท" style="display:${!presetG?"block":"none"}">
+     <input id="ea_${x.id}" value="${e(x.a||"สีเหลือง")}" placeholder="ทีม A">
+     <input id="eb_${x.id}" value="${e(x.b||"")}" placeholder="คู่แข่ง">
+    </div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+     <button class="sm" onclick="saveM('${x.id}')">บันทึกการแก้ไข</button>
+     <button class="sm g" onclick="editingMatchId=null;draw()">ยกเลิก</button>
+    </div>
+   </div>`:""}
+  </div>`;
  }).join("")}`;
+}
+
+function editM(id){
+ editingMatchId = (editingMatchId === id) ? null : id;
+ draw();
+}
+
+function saveM(id){
+ const sport = ($("#es_"+id)?.value || "").trim();
+ if(!sport) return;
+ const picked = [];
+ if($("#elj_"+id)?.checked) picked.push("ม.ต้น");
+ if($("#els_"+id)?.checked) picked.push("ม.ปลาย");
+ const level = picked.length ? picked.join(" + ") : "รวมทุกระดับชั้น";
+ const rawG = $("#eg_"+id)?.value || "รวม/ไม่ระบุ";
+ const gender = rawG === "custom" ? (($("#egc_"+id)?.value || "").trim() || "รวม/ไม่ระบุ") : rawG;
+ db.doc("matches/"+id).update({
+  sport,
+  time: $("#et_"+id)?.value || "",
+  level,
+  gender,
+  a: ($("#ea_"+id)?.value || "").trim() || "สีเหลือง",
+  b: ($("#eb_"+id)?.value || "").trim()
+ });
+ editingMatchId = null;
 }
 
 function addM(){
