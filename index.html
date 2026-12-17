@@ -555,11 +555,22 @@ function home(){
  ${m?`<div class="card"><h2>สถานะของฉัน</h2><br>${m.team?'<span class="pill">ทีมสีเหลือง ✓</span><br>':'<span class="no">รอแอดมินเพิ่มชื่อเข้าสีเหลือง</span><br>'}ค่าใช้จ่าย: ${paid(m.id)}/${myFee} บาท — ${full(m.id)?'<span class="ok">จ่ายครบแล้ว</span>':'<span class="no">ยังจ่ายไม่ครบ</span>'}</div>`:""}`;
 }
 function matches(){
- return`<div class="card"><h2>🏆 ผลการแข่งขัน</h2>${S.matches.map(x=>{
+ return`<div class="card"><h2>🏆 ผลการแข่งขัน</h2><div style="display:grid;gap:10px;margin-top:8px">${S.matches.map(x=>{
   const meta=[x.level,x.gender].filter(Boolean).join(" · ");
-  return`<div class="card"><span class="pill">${e(x.sport)}</span>${meta?` <span class="pill">${e(meta)}</span>`:""} <span class="mu">${e(x.time)}</span> <span class="mu">${e(x.status)}</span>
-  <div class="row"><div class="score">${e(x.a)}</div><div class="score">${e(x.sa)} - ${e(x.sb)}</div><div class="score">${e(x.b)}</div></div></div>`;
- }).join("")||'<p class="mu">ยังไม่มีรายการแข่ง</p>'}</div>`;
+  return`<div class="card" style="margin:0;padding:12px 14px">
+   <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+    <span class="pill">${e(x.sport)}</span>
+    ${meta?`<span class="pill">${e(meta)}</span>`:""}
+    <span class="mu" style="margin-left:auto">${e(x.status||"")}</span>
+   </div>
+   ${x.time?`<div class="mu" style="margin-bottom:8px">${e(x.time)}</div>`:""}
+   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:center">
+    <div style="flex:1;min-width:0;font-family:'Mitr',sans-serif;font-weight:700;font-size:1rem;word-break:break-word">${e(x.a)}</div>
+    <div style="flex-shrink:0;white-space:nowrap;font-family:'Mitr',sans-serif;font-weight:700;font-size:1.1rem;padding:4px 10px;border-radius:10px;background:rgba(212,175,55,.12);color:var(--gold)">${e(x.sa)} - ${e(x.sb)}</div>
+    <div style="flex:1;min-width:0;font-family:'Mitr',sans-serif;font-weight:700;font-size:1rem;word-break:break-word">${e(x.b)}</div>
+   </div>
+  </div>`;
+ }).join("")||'<p class="mu">ยังไม่มีรายการแข่ง</p>'}</div></div>`;
 }
 
 function att_view(){
