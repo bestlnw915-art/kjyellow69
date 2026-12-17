@@ -156,13 +156,16 @@ video{width:100%;max-height:280px;border-radius:14px;background:#000;object-fit:
 .ticket::before{left:-12px}.ticket::after{right:-12px}
 .meal-toast{
   position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;
-  background:rgba(0,0,0,.62);padding:20px;backdrop-filter:blur(4px);animation:popIn .2s ease
+  background:rgba(0,0,0,.65);padding:20px;backdrop-filter:blur(5px);animation:popIn .18s ease
 }
 .meal-toast-box{
-  background:var(--card);border:2px solid var(--gold);border-radius:22px;
-  padding:26px 24px;max-width:360px;width:100%;text-align:center;
-  box-shadow:0 18px 42px rgba(0,0,0,.38)
+  background:var(--card);border:2px solid var(--gold);border-radius:16px;
+  padding:24px 22px;max-width:360px;width:100%;text-align:center;
+  box-shadow:0 20px 48px rgba(0,0,0,.45)
 }
+.meal-toast-box.ok-box{border-color:var(--ok)}
+.meal-toast-box.warn-box{border-color:#d97706}
+.meal-toast-box.err-box{border-color:var(--no)}
 .meal-toast-box .big{font-size:3rem;line-height:1.1;margin-bottom:8px}
 @keyframes popIn{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
 </style>
@@ -199,29 +202,44 @@ let db=null,me=null,isAdmin=false,adm=false,tab="home",authMode="login",msg="",d
 let q="",vq="",pq="";
 let claimsLoaded=false, knownMyClaims=new Set();
 
-function showMealAlert(mealName, ts){
-  const old=$("#mealToast"); if(old)old.remove();
-  const timeStr=ts?new Date(ts).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"}):"";
-  const div=document.createElement("div");
-  div.id="mealToast";
-  div.className="meal-toast";
-  div.innerHTML=`<div class="meal-toast-box">
-    <div class="big">✅</div>
-    <h2 style="justify-content:center;border:none;margin:0 0 6px;padding:0">สแกนรับข้าวสำเร็จ!</h2>
-    <p style="margin:6px 0 14px">คุณได้รับสิทธิ์ <b>${e(mealName)}</b> เรียบร้อยแล้ว${timeStr?`<br><span class="mu">เวลา ${timeStr} น.</span>`:""}</p>
-    <button onclick="document.getElementById('mealToast')?.remove()" style="width:100%">ตกลง</button>
-  </div>`;
-  document.body.appendChild(div);
+function playBeep(freq=880){
   if(navigator.vibrate)navigator.vibrate([120,60,120]);
   try{
     const ac=new(window.AudioContext||window.webkitAudioContext)();
     const o=ac.createOscillator(),g=ac.createGain();
     o.connect(g);g.connect(ac.destination);
-    o.type="sine";o.frequency.value=880;
+    o.type="sine";o.frequency.value=freq;
     g.gain.setValueAtTime(0.15,ac.currentTime);
     g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+0.35);
     o.start();o.stop(ac.currentTime+0.35);
   }catch(_){}
+}
+
+function showPopupBox({icon,title,detail,tone="ok-box",beep=true}){
+  const old=$("#mealToast"); if(old)old.remove();
+  const div=document.createElement("div");
+  div.id="mealToast";
+  div.className="meal-toast";
+  div.onclick=ev=>{if(ev.target===div)div.remove()};
+  div.innerHTML=`<div class="meal-toast-box ${tone}">
+    <div class="big">${icon}</div>
+    <h2 style="justify-content:center;border:none;margin:0 0 8px;padding:0">${e(title)}</h2>
+    <div style="margin:6px 0 16px">${detail}</div>
+    <button onclick="document.getElementById('mealToast')?.remove()" style="width:100%">ตกลง</button>
+  </div>`;
+  document.body.appendChild(div);
+  if(beep)playBeep(tone==="ok-box"?880:440);
+}
+
+function showMealAlert(mealName, ts){
+  const timeStr=ts?new Date(ts).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"}):"";
+  showPopupBox({
+    icon:"🍚",
+    title:"ได้รับข้าวแล้ว!",
+    detail:`คุณได้รับสิทธิ์ <b>${e(mealName)}</b> เรียบร้อยแล้ว${timeStr?`<br><span class="mu">เวลา ${timeStr} น.</span>`:""}`,
+    tone:"ok-box",
+    beep:true
+  });
 }
 
 async function sha(t){
@@ -548,27 +566,44 @@ function pay(){
  const subNote=adm?"":" (ดูได้อย่างเดียว)";
  return`<div class="card"><h2>💰 การเงิน (ม.1–3: 50฿ • ม.4–5: 70฿ • ม.6: 100฿)${subNote}</h2>
  <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(pq)}" oninput="pq=this.value;payList()" onkeyup="pq=this.value;payList()" id="qp">
- <div class="tw" id="plst"></div>
- <p class="mu" id="psum"></p></div>`+(setTimeout(payList,0),"");
+ <div id="plst" style="display:grid;gap:10px;margin-top:8px"></div>
+ <p class="mu" id="psum" style="margin-top:12px"></p></div>`+(setTimeout(payList,0),"");
 }
+
 function payList(){
  const el=$("#plst");if(!el)return;
  const inp=$("#qp");if(inp)pq=inp.value;
  const r=T().filter(m=>matchSearch(m,pq));
- if(adm){
-  el.innerHTML=`<table><tr><th>ชื่อ / ชั้น</th><th>ยอดที่ต้องจ่าย</th><th>จ่ายแล้ว</th><th>สถานะ</th><th></th></tr>`+(r.map(m=>{
-   const need=getFee(m);
-   const p=paid(m.id);
-   const ok=p>=need;
-   return`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td>${need} บาท</td><td><input type="number" style="width:90px;margin:0" value="${p}" onchange="W('payments/${m.id}',{amount:+this.value,ts:Date.now()})"></td><td class="${ok?"ok":"no"}">${ok?"ครบ":"ค้าง "+(need-p)}</td><td><button class="sm g" onclick="W('payments/${m.id}',{amount:${need},ts:Date.now()})">จ่ายครบ</button></td></tr>`;
-  }).join("")||`<tr><td colspan="5" class="mu" style="text-align:center">ไม่พบรายชื่อที่ค้นหา</td></tr>`)+`</table>`;
+ if(!r.length){
+  el.innerHTML=`<div class="mu" style="text-align:center;padding:12px">ไม่พบรายชื่อที่ค้นหา</div>`;
+ }else if(adm){
+  el.innerHTML=r.map(m=>{
+   const need=getFee(m),p=paid(m.id),ok=p>=need;
+   return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04)">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+     <div>
+      <div style="font-weight:700">${e(m.first)} ${e(m.last)}</div>
+      <div class="mu">${e(m.grade||"-")} • ยอด ${need} บาท</div>
+     </div>
+     <span class="${ok?"ok":"no"}">${ok?"ครบแล้ว":"ค้าง "+(need-p)+" บาท"}</span>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
+     <input type="number" style="flex:1;min-width:0;margin:0;padding:7px 10px" value="${p}" placeholder="จ่ายแล้ว (บาท)" onchange="W('payments/${m.id}',{amount:+this.value,ts:Date.now()})">
+     <button class="sm g" style="white-space:nowrap" onclick="W('payments/${m.id}',{amount:${need},ts:Date.now()})">จ่ายครบ</button>
+    </div>
+   </div>`;
+  }).join("");
  }else{
-  el.innerHTML=`<table><tr><th>ชื่อ / ชั้น</th><th>ยอดที่ต้องจ่าย</th><th>จ่ายแล้ว</th><th>สถานะ</th></tr>`+(r.map(m=>{
-   const need=getFee(m);
-   const p=paid(m.id);
-   const ok=p>=need;
-   return`<tr><td>${e(m.first)} ${e(m.last)} <span class="mu">${e(m.grade)}</span></td><td>${need} บาท</td><td>${p} บาท</td><td class="${ok?"ok":"no"}">${ok?"ครบ":"ค้าง "+(need-p)}</td></tr>`;
-  }).join("")||`<tr><td colspan="4" class="mu" style="text-align:center">ไม่พบรายชื่อที่ค้นหา</td></tr>`)+`</table>`;
+  el.innerHTML=r.map(m=>{
+   const need=getFee(m),p=paid(m.id),ok=p>=need;
+   return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04);display:flex;justify-content:space-between;align-items:center;gap:10px">
+    <div>
+     <div style="font-weight:700">${e(m.first)} ${e(m.last)}</div>
+     <div class="mu">${e(m.grade||"-")} • จ่าย ${p}/${need} บาท</div>
+    </div>
+    <span class="${ok?"ok":"no"}" style="white-space:nowrap">${ok?"ครบแล้ว":"ค้าง "+(need-p)+" บาท"}</span>
+   </div>`;
+  }).join("");
  }
  const sum=$("#psum");
  if(sum)sum.textContent=`รวมจ่ายครบ ${T().filter(m=>full(m.id)).length}/${T().length} คน • เงินที่ได้รับ ${T().reduce((s,m)=>s+paid(m.id),0)} บาท`;
@@ -756,14 +791,32 @@ async function claim(id){
  try{
   const m=S.members.find(x=>x.id==id);
   let t;
-  if(!m)t='<span class="no">❌ ไม่พบรหัสนี้</span>';
-  else if(!m.team)t=`<span class="no">❌ ${e(m.first)} ${e(m.last)} ไม่ได้อยู่ในรายชื่อสีเหลือง</span>`;
-  else if(!full(id))t=`<span class="no">❌ ${e(m.first)} ${e(m.last)} จ่ายเงินไม่ครบ (${paid(id)}/${getFee(m)})</span>`;
-  else if(S.claims[meal+"_"+id])t=`<span class="no">⚠️ ${e(m.first)} ${e(m.last)} รับ${e(meal)}ไปแล้ว</span>`;
-  else{
-   await W("claims/"+meal+"_"+id,{ts:Date.now(),meal});
-   S.claims[meal+"_"+id]={ts:Date.now(),meal};
+  if(!m){
+   t='<span class="no">❌ ไม่พบรหัสนี้</span>';
+   showPopupBox({icon:"❌",title:"ไม่พบรหัสนี้",detail:"ไม่พบข้อมูลสมาชิกในระบบ",tone:"err-box"});
+  }else if(!m.team){
+   t=`<span class="no">❌ ${e(m.first)} ${e(m.last)} ไม่ได้อยู่ในรายชื่อสีเหลือง</span>`;
+   showPopupBox({icon:"❌",title:"ไม่อยู่ในสีเหลือง",detail:`<b>${e(m.first)} ${e(m.last)}</b> ${e(m.grade||"")}`,tone:"err-box"});
+  }else if(!full(id)){
+   t=`<span class="no">❌ ${e(m.first)} ${e(m.last)} จ่ายเงินไม่ครบ (${paid(id)}/${getFee(m)})</span>`;
+   showPopupBox({icon:"❌",title:"จ่ายเงินไม่ครบ",detail:`<b>${e(m.first)} ${e(m.last)}</b><br>จ่ายแล้ว ${paid(id)}/${getFee(m)} บาท`,tone:"err-box"});
+  }else if(S.claims[meal+"_"+id]){
+   t=`<span class="no">⚠️ ${e(m.first)} ${e(m.last)} รับ${e(meal)}ไปแล้ว</span>`;
+   showPopupBox({icon:"⚠️",title:"รับสิทธิ์ไปแล้ว",detail:`<b>${e(m.first)} ${e(m.last)}</b> ${e(m.grade||"")}<br>รับ<b>${e(meal)}</b>ไปแล้ว`,tone:"warn-box"});
+  }else{
+   const nowTs=Date.now();
+   const timeStr=new Date(nowTs).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"});
+   await W("claims/"+meal+"_"+id,{ts:nowTs,meal});
+   S.claims[meal+"_"+id]={ts:nowTs,meal};
+   if(String(me)===String(id))knownMyClaims.add(meal+"_"+id);
    t=`<span class="ok">✅ ${e(m.first)} ${e(m.last)} รับ${e(meal)}แล้ว</span>`;
+   showPopupBox({
+    icon:"✅",
+    title:"ได้รับข้าวแล้ว!",
+    detail:`<b>${e(m.first)} ${e(m.last)}</b> ${e(m.grade||"")}<br>ได้รับ<b>${e(meal)}</b>เรียบร้อย<br><span class="mu">เวลา ${timeStr} น.</span>`,
+    tone:"ok-box",
+    beep:true
+   });
   }
   scanMsg=t;
   if(r)r.innerHTML=t;
