@@ -555,7 +555,7 @@ function home(){
  ${m?`<div class="card"><h2>สถานะของฉัน</h2><br>${m.team?'<span class="pill">ทีมสีเหลือง ✓</span><br>':'<span class="no">รอแอดมินเพิ่มชื่อเข้าสีเหลือง</span><br>'}ค่าใช้จ่าย: ${paid(m.id)}/${myFee} บาท — ${full(m.id)?'<span class="ok">จ่ายครบแล้ว</span>':'<span class="no">ยังจ่ายไม่ครบ</span>'}</div>`:""}`;
 }
 function matches(){
- return`<div class="card"><h2>🏆 ผลการแข่งขัน</h2><div style="display:grid;gap:10px;margin-top:8px">${S.matches.map(x=>{
+ return`<div class="card"><h2>🏆 การแข่งขัน</h2><div style="display:grid;gap:10px;margin-top:8px">${S.matches.map(x=>{
   const meta=[x.level,x.gender].filter(Boolean).join(" · ");
   return`<div class="card" style="margin:0;padding:12px 14px">
    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
