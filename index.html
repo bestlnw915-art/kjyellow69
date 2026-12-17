@@ -158,6 +158,19 @@ video{width:100%;max-height:280px;border-radius:14px;background:#000;object-fit:
   position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;
   background:rgba(0,0,0,.65);padding:20px;backdrop-filter:blur(5px);animation:popIn .18s ease
 }
+  .ann-banner{
+  position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:12px;right:12px;
+  z-index:998;max-width:540px;margin:0 auto;
+  background:linear-gradient(135deg,#1d1706 0%,#33270a 100%);
+  color:#fff6cc;border:2px solid var(--gold);border-radius:16px;
+  padding:14px 16px;box-shadow:0 16px 38px rgba(0,0,0,.45);
+  display:flex;gap:12px;align-items:flex-start;animation:popIn .2s ease
+  
+}
+.ann-banner-body{flex:1;min-width:0}
+.ann-banner-title{font-family:"Mitr",sans-serif;font-size:1rem;color:#ffe285;margin:0 0 4px}
+.ann-banner-text{font-size:.92rem;line-height:1.45;word-break:break-word}
+.ann-banner-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .meal-toast-box{
   background:var(--card);border:2px solid var(--gold);border-radius:16px;
   padding:24px 22px;max-width:360px;width:100%;text-align:center;
@@ -240,6 +253,27 @@ function showMealAlert(mealName, ts){
     tone:"ok-box",
     beep:true
   });
+}
+  
+let annLoaded=false, knownAnnIds=new Set();
+
+function showAnnAlert(item){
+ if(!item)return;
+ const old=$("#annBanner"); if(old)old.remove();
+ const div=document.createElement("div");
+ div.id="annBanner";
+ div.className="ann-banner";
+ div.innerHTML=`<div style="font-size:1.7rem;line-height:1">📢</div>
+  <div class="ann-banner-body">
+   <div class="ann-banner-title">ประกาศใหม่: ${e(item.title||"มีประกาศใหม่")}</div>
+   <div class="ann-banner-text">${e(item.body||"")}</div>
+   <div class="ann-banner-actions">
+    <button class="sm" onclick="tab='home';document.getElementById('annBanner')?.remove();draw()">ไปที่ประกาศ</button>
+    <button class="sm g" style="color:#fff6cc;border-color:rgba(255,246,204,.35)" onclick="document.getElementById('annBanner')?.remove()">ปิด</button>
+   </div>
+  </div>`;
+ document.body.appendChild(div);
+ playBeep(740);
 }
 
 async function sha(t){
@@ -377,7 +411,16 @@ function init(){
   }
  });
  sub("matches",d=>S.matches=d.map(x=>({id:x.id,...x.data()})).sort((a,b)=>(a.time||"").localeCompare(b.time||"")));
- sub("announcements",d=>S.ann=d.map(x=>({id:x.id,...x.data()})).sort((a,b)=>b.ts-a.ts));
+ sub("announcements",d=>{
+  const list=d.map(x=>({id:x.id,...x.data()})).sort((a,b)=>b.ts-a.ts);
+  S.ann=list;
+  if(annLoaded){
+   const newest=list.find(item=>!knownAnnIds.has(item.id));
+   if(newest)showAnnAlert(newest);
+  }
+  knownAnnIds=new Set(list.map(item=>item.id));
+  annLoaded=true;
+ });
  sub("config",d=>{const c=d.find(x=>x.id=="main");if(c)S.cfg={...S.cfg,...c.data()};syncBgm()});
 }
 
