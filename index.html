@@ -763,7 +763,7 @@ async function claim(id){
   else{
    await W("claims/"+meal+"_"+id,{ts:Date.now(),meal});
    S.claims[meal+"_"+id]={ts:Date.now(),meal};
-   t=`<span class="ok">✅ ${e(m.first)} ${e(m.last)} รับ${e(meal)}ได้</span>`;
+   t=`<span class="ok">✅ ${e(m.first)} ${e(m.last)} รับ${e(meal)}แล้ว</span>`;
   }
   scanMsg=t;
   if(r)r.innerHTML=t;
