@@ -343,14 +343,65 @@ function draw(){
 }
 
 function auth(banner=""){
- const firstPlaceholder=authMode=="reg"?"ชื่อ (เช่น เด็กชายสมชาย หรือ นายสมชาย)":"ชื่อ";
- $("#app").innerHTML=`${banner}<div class="card"><h2>${{login:"เข้าสู่ระบบ",reg:"สมัครสมาชิก",admin:"🔧 เข้าสู่ระบบหลังบ้าน (แอดมิน)"}[authMode]}</h2>
- <input id="f" placeholder="${firstPlaceholder}">${authMode=="admin"?"":'<input id="l" placeholder="นามสกุล">'}
- ${authMode=="reg"?'<input id="g" placeholder="ชั้น/ห้อง เช่น ม.5/2">':""}
- <input id="p" type="password" placeholder="รหัสผ่าน ">
- <div class="no">${e(msg)}</div>
- <button onclick="${{login:"login()",reg:"reg()",admin:"adminLogin()"}[authMode]}">${{login:"เข้าสู่ระบบ",reg:"สมัคร",admin:"เข้าหลังบ้าน"}[authMode]}</button>
- ${authMode!="login"?`<button class="g" onclick="authMode='login';msg='';draw()">← กลับหน้าเข้าสู่ระบบปกติ</button>`:`<button class="g" onclick="authMode='reg';msg='';draw()">ยังไม่มีบัญชี? สมัครสมาชิก</button> <button class="g" onclick="authMode='admin';msg='';draw()">🔧 แอดมิน</button>`}</div>`;
+ const firstPlaceholder=authMode=="reg"
+  ?"ชื่อ (เช่น เด็กชายสมชาย หรือ นายสมชาย)"
+  :"ชื่อ";
+
+ $("#app").innerHTML=`
+ ${banner}
+ <div class="card">
+  <h2>${{
+   login:"เข้าสู่ระบบ",
+   reg:"สมัครสมาชิก",
+   admin:"🔧 เข้าสู่ระบบหลังบ้าน (แอดมิน)"
+  }[authMode]}</h2>
+
+  <input id="f" placeholder="${firstPlaceholder}">
+
+  ${authMode=="admin"?"":'<input id="l" placeholder="นามสกุล">'}
+
+  ${authMode=="reg"
+   ?'<input id="g" placeholder="ชั้น/ห้อง เช่น ม.5/2">'
+   :""}
+
+  <input
+   id="p"
+   type="password"
+   placeholder="${authMode=="reg"
+    ?"ตั้งรหัสที่ตัวเองจำได้ (อย่างน้อย 4 ตัว)"
+    :"รหัสผ่าน"}"
+  >
+
+  ${authMode=="reg"
+   ?'<p class="mu">ตัวอย่าง: ตั้งรหัสผ่านที่จำได้ด้วยตัวเอง และอย่าบอกรหัสผ่านให้ผู้อื่น</p>'
+   :""}
+
+  <div class="no">${e(msg)}</div>
+
+  <button onclick="${{
+   login:"login()",
+   reg:"reg()",
+   admin:"adminLogin()"
+  }[authMode]}">
+   ${{
+    login:"เข้าสู่ระบบ",
+    reg:"สมัคร",
+    admin:"เข้าหลังบ้าน"
+   }[authMode]}
+  </button>
+
+  ${authMode!="login"
+   ?`<button class="g" onclick="authMode='login';msg='';draw()">
+      ← กลับหน้าเข้าสู่ระบบปกติ
+     </button>`
+   :`<button class="g" onclick="authMode='reg';msg='';draw()">
+      ยังไม่มีบัญชี? สมัครสมาชิก
+     </button>
+     <button class="g" onclick="authMode='admin';msg='';draw()">
+      🔧 แอดมิน
+     </button>`
+  }
+ </div>`;
 }
 
 async function reg(){
