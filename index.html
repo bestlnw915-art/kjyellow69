@@ -364,7 +364,7 @@ function init(){
 }
 
 function nav(){
- const t=[["home","📢 ประกาศ"],["matches","🏆 การแข่งขัน"],["att_view","📋 สถิติการมา"],["pay","💰 การเงิน"],["qr","🍚 QR ของฉัน"]];
+ const t=[["home","📢 ประกาศ"],["matches","🏆 ผลแข่ง"],["att_view","📋 สถิติการมา"],["pay","💰 การเงิน"],["qr","🍚 QR ของฉัน"]];
  if(adm)t.push(["roster","👥 รายชื่อสี"],["checkin","✅ เช็คชื่อ"],["adm_m","⚽ จัดแข่ง"],["scan","📷 สแกนรับข้าว"],["adm_a","📝 ประกาศ"],["set","⚙️ ตั้งค่า"]);
  $("#nav").innerHTML=t.map(([k,v])=>`<button class="${tab==k?"on":"g"}" onclick="tab='${k}';draw()">${v}</button>`).join("");
 }
@@ -494,14 +494,17 @@ function home(){
  ${m?`<div class="card"><h2>สถานะของฉัน</h2><br>${m.team?'<span class="pill">ทีมสีเหลือง ✓</span><br>':'<span class="no">รอแอดมินเพิ่มชื่อเข้าสีเหลือง</span><br>'}ค่าใช้จ่าย: ${paid(m.id)}/${myFee} บาท — ${full(m.id)?'<span class="ok">จ่ายครบแล้ว</span>':'<span class="no">ยังจ่ายไม่ครบ</span>'}</div>`:""}`;
 }
 function matches(){
- return`<div class="card"><h2>🏆 ผลการแข่งขัน</h2>${S.matches.map(x=>`<div class="card"><span class="pill">${e(x.sport)}</span> <span class="mu">${e(x.time)}</span> <span class="mu">${e(x.status)}</span>
- <div class="row"><div class="score">${e(x.a)}</div><div class="score">${e(x.sa)} - ${e(x.sb)}</div><div class="score">${e(x.b)}</div></div></div>`).join("")||'<p class="mu">ยังไม่มีรายการแข่ง</p>'}</div>`;
+ return`<div class="card"><h2>🏆 ผลการแข่งขัน</h2>${S.matches.map(x=>{
+  const meta=[x.level,x.gender].filter(Boolean).join(" · ");
+  return`<div class="card"><span class="pill">${e(x.sport)}</span>${meta?` <span class="pill">${e(meta)}</span>`:""} <span class="mu">${e(x.time)}</span> <span class="mu">${e(x.status)}</span>
+  <div class="row"><div class="score">${e(x.a)}</div><div class="score">${e(x.sa)} - ${e(x.sb)}</div><div class="score">${e(x.b)}</div></div></div>`;
+ }).join("")||'<p class="mu">ยังไม่มีรายการแข่ง</p>'}</div>`;
 }
 
 function att_view(){
  const totalDays=getAttDays().length;
  return`<div class="card"><h2>📋 สถิติการมาของสมาชิกสีเหลือง</h2>
- <p class="mu">เช็คชื่อแล้วทั้งหมด ${totalDays} วัน </p>
+ <p class="mu">เช็คชื่อแล้วทั้งหมด ${totalDays} วัน (ดูได้อย่างเดียว)</p>
  <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(vq)}" oninput="vq=this.value;viewList()" onkeyup="vq=this.value;viewList()" id="qv">
  <div class="tw" id="vlst"></div></div>`+(setTimeout(viewList,0),"");
 }
@@ -542,7 +545,7 @@ function renderCheckinRows(){
 function tog(id){const k=day+"_"+id;S.att[k]?db.doc("attendance/"+k).delete().catch(()=>alert("ไม่มีสิทธิ์")):W("attendance/"+k,{ts:Date.now()})}
 
 function pay(){
- const subNote=adm?"":" ";
+ const subNote=adm?"":" (ดูได้อย่างเดียว)";
  return`<div class="card"><h2>💰 การเงิน (ม.1–3: 50฿ • ม.4–5: 70฿ • ม.6: 100฿)${subNote}</h2>
  <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(pq)}" oninput="pq=this.value;payList()" onkeyup="pq=this.value;payList()" id="qp">
  <div class="tw" id="plst"></div>
@@ -572,10 +575,20 @@ function payList(){
 }
 
 function adm_m(){
- return`<div class="card"><h2>⚽ เพิ่มรายการแข่ง</h2><div class="row"><input id="ms" placeholder="กีฬา"><input id="mt" type="datetime-local"></div><div class="row"><input id="ma" value="สีเหลือง"><input id="mb" placeholder="คู่แข่ง"></div><button onclick="addM()">เพิ่ม</button></div>
- ${S.matches.map(x=>`<div class="card"><b>${e(x.sport)}</b> ${e(x.a)} vs ${e(x.b)}<div class="row"><input type="number" value="${e(x.sa)}" onchange="upM('${x.id}','sa',this.value)"><input type="number" value="${e(x.sb)}" onchange="upM('${x.id}','sb',this.value)"><select onchange="upM('${x.id}','status',this.value)">${["ยังไม่แข่ง","กำลังแข่ง","จบแล้ว"].map(s=>`<option ${s==x.status?"selected":""}>${s}</option>`).join("")}</select><button class="g sm" onclick="db.doc('matches/${x.id}').delete()">ลบ</button></div></div>`).join("")}`;
+ return`<div class="card"><h2>⚽ เพิ่มรายการแข่ง</h2>
+ <div class="row"><input id="ms" placeholder="กีฬา เช่น ฟุตบอล / วอลเลย์บอล"><input id="mt" type="datetime-local"></div>
+ <div class="row">
+  <select id="mlv"><option value="ม.ต้น">ม.ต้น</option><option value="ม.ปลาย">ม.ปลาย</option><option value="">รวมทุกระดับชั้น</option></select>
+  <select id="mg"><option value="ชาย">ชาย</option><option value="หญิง">หญิง</option><option value="รวม/ไม่ระบุ">รวม/ไม่ระบุ</option></select>
+ </div>
+ <div class="row"><input id="ma" value="สีเหลือง"><input id="mb" placeholder="คู่แข่ง"></div>
+ <button onclick="addM()">เพิ่ม</button></div>
+ ${S.matches.map(x=>{
+  const meta=[x.level,x.gender].filter(Boolean).join(" · ");
+  return`<div class="card"><b>${e(x.sport)}</b>${meta?` <span class="pill">${e(meta)}</span>`:""} ${e(x.a)} vs ${e(x.b)}<div class="row"><input type="number" value="${e(x.sa)}" onchange="upM('${x.id}','sa',this.value)"><input type="number" value="${e(x.sb)}" onchange="upM('${x.id}','sb',this.value)"><select onchange="upM('${x.id}','status',this.value)">${["ยังไม่แข่ง","กำลังแข่ง","จบแล้ว"].map(s=>`<option ${s==x.status?"selected":""}>${s}</option>`).join("")}</select><button class="g sm" onclick="db.doc('matches/${x.id}').delete()">ลบ</button></div></div>`;
+ }).join("")}`;
 }
-function addM(){const v=i=>$("#"+i).value;if(!v("ms"))return;W("matches/m"+Date.now(),{sport:v("ms"),time:v("mt"),a:v("ma"),b:v("mb"),sa:0,sb:0,status:"ยังไม่แข่ง"});$("#ms").value=""}
+function addM(){const v=i=>$("#"+i).value;if(!v("ms"))return;W("matches/m"+Date.now(),{sport:v("ms"),time:v("mt"),level:v("mlv"),gender:v("mg"),a:v("ma"),b:v("mb"),sa:0,sb:0,status:"ยังไม่แข่ง"});$("#ms").value=""}
 function upM(id,k,v){const m=S.matches.find(x=>x.id==id);const{id:_,...d}=m;W("matches/"+id,{...d,[k]:v})}
 function adm_a(){
  return`<div class="card"><h2>📝 สร้างประกาศ</h2><input id="at" placeholder="หัวข้อ"><textarea id="ab" rows="3" placeholder="รายละเอียด"></textarea><button onclick="addA()">โพสต์</button></div>
