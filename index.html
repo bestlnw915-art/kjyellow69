@@ -778,6 +778,7 @@ function nav(){
     ["adm_m","⚽","จัดการแข่งขัน"],
     ["scan","▣","สแกนรับข้าว"],
     ["adm_a","✎","จัดการประกาศ"],
+    ["pay","฿","การเงิน"],
     ["set","⚙","ตั้งค่าระบบ"]
   ];
   const render=(items)=>items.map(([k,ic,v])=>`<button class="${tab==k?"on":"g"}" onclick="tab='${k}';draw()"><span aria-hidden="true">${ic}</span><span>${v}</span></button>`).join("");
@@ -867,7 +868,7 @@ function auth(banner=""){
       ${authMode=="reg"?'<label for="g">ชั้น / ห้อง</label><input id="g" placeholder="เช่น ม.5/2">':""}
       <label for="p">รหัสผ่าน</label>
       <input id="p" type="password" placeholder="${authMode=="reg"?"ตั้งรหัสผ่านอย่างน้อย 4 ตัว":"กรอกรหัสผ่าน"}" autocomplete="${authMode=="reg"?"new-password":"current-password"}">
-      ${authMode=="reg"?'<p class="mu">❗: ตั้งรหัสผ่านที่จำได้ และไม่ควรบอกรหัสผ่านให้ผู้อื่น</p>':""}
+      ${authMode=="reg"?'<p class="mu">ตั้งรหัสผ่านที่จำได้ และไม่ควรบอกรหัสผ่านให้ผู้อื่น</p>':""}
       <div class="no" role="alert">${e(msg)}</div>
       <button onclick="${action}">${label}</button>
       ${authMode!="login"?`<button class="g" onclick="authMode='login';msg='';draw()">← กลับหน้าเข้าสู่ระบบ</button>`:`<button class="g" onclick="authMode='reg';msg='';draw()">ยังไม่มีบัญชี? สมัครสมาชิก</button><button class="g" onclick="authMode='admin';msg='';draw()">🔧 เข้าสู่ระบบแอดมิน</button>`}
