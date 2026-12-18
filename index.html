@@ -547,6 +547,7 @@ const e=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt
 const S={members:[],payments:{},att:{},matches:[],ann:[],claims:{},cfg:{fee:100,meals:"ข้าวเช้า,ข้าวเที่ยง",bgm:"musickj.mp3"}};
 let db=null,me=null,isAdmin=false,adm=false,tab="home",authMode="login",msg="",day=new Date().toISOString().slice(0,10),scanMsg="",stream=null,scanTimer=null,dbErr="";
 let q="",vq="",pq="",rosterQ="";
+const selectedRosterIds=new Set();
 let claimsLoaded=false, claimsSnapshotLoaded=false, knownMyClaims=new Set();
 
 // เก็บรายการรับอาหารที่มีอยู่แล้วเป็นฐาน เพื่อแจ้งเตือนเฉพาะรายการใหม่หลังนักเรียนเข้าสู่ระบบ
@@ -1194,7 +1195,64 @@ function roster(){
    <button id="bulkBtn" onclick="addBulk()">เพิ่มเข้าสี</button></div>
    <div class="card"><h2 id="rosterTitle">👥 รายชื่อ (อยู่ในสี ${T().length}/${S.members.length})</h2>
    <input id="qrq" placeholder="ค้นหารายชื่อหรือชั้น" value="${e(rosterQ)}" oninput="rosterQ=this.value;renderRosterList()">
+   <div class="roster-bulkbar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:4px 0 12px;border:1px solid var(--bd);border-radius:12px;background:rgba(250,204,21,.06)">
+    <label style="display:inline-flex;align-items:center;gap:7px;margin:0;cursor:pointer;flex:1 1 190px"><input id="selectAllRoster" type="checkbox" style="width:18px;height:18px;margin:0;accent-color:#facc15" onchange="toggleVisibleRoster(this.checked)"> เลือกทั้งหมดในผลค้นหา</label>
+    <span id="rosterSelectedCount" class="mu">เลือกแล้ว 0 คน</span>
+    <button id="deleteSelectedRoster" class="sm" onclick="deleteSelectedRoster()" disabled>🗑️ ลบที่เลือก</button>
+    <button class="sm g" onclick="clearRosterSelection()">ยกเลิกการเลือก</button>
+   </div>
    <div id="rosterList" style="display:grid;gap:10px;margin-top:8px"></div></div>`+(setTimeout(renderRosterList,0),"");
+}
+function updateRosterBulkControls(){
+  const visible=S.members.filter(m=>matchSearch(m,rosterQ));
+  const count=$("#rosterSelectedCount"),btn=$("#deleteSelectedRoster"),all=$("#selectAllRoster");
+  if(count)count.textContent=`เลือกแล้ว ${selectedRosterIds.size} คน`;
+  if(btn)btn.disabled=!adm||selectedRosterIds.size===0;
+  if(all){
+    const selectedVisible=visible.filter(m=>selectedRosterIds.has(m.id)).length;
+    all.checked=visible.length>0&&selectedVisible===visible.length;
+    all.indeterminate=selectedVisible>0&&selectedVisible<visible.length;
+    all.disabled=visible.length===0;
+  }
+}
+function setRosterSelected(id,checked){
+  if(!adm)return;
+  if(checked)selectedRosterIds.add(id);else selectedRosterIds.delete(id);
+  updateRosterBulkControls();
+}
+function toggleVisibleRoster(checked){
+  if(!adm)return;
+  S.members.filter(m=>matchSearch(m,rosterQ)).forEach(m=>checked?selectedRosterIds.add(m.id):selectedRosterIds.delete(m.id));
+  renderRosterList();
+}
+function clearRosterSelection(){selectedRosterIds.clear();renderRosterList();}
+async function deleteSelectedRoster(){
+  if(!adm)return alert("เฉพาะแอดมินเท่านั้นที่ลบรายชื่อได้");
+  const ids=[...selectedRosterIds].filter(id=>S.members.some(m=>m.id===id));
+  if(!ids.length){selectedRosterIds.clear();renderRosterList();return alert("กรุณาเลือกรายชื่อที่ต้องการลบก่อน");}
+  const names=ids.map(id=>{const m=S.members.find(x=>x.id===id);return m?`${m.first||""} ${m.last||""}`.trim():id;});
+  const preview=names.slice(0,5).join("\n")+(names.length>5?`\nและอีก ${names.length-5} คน`:"");
+  if(!confirm(`ยืนยันลบรายชื่อ ${ids.length} คน?\n\n${preview}\n\nระบบจะลบข้อมูลสมาชิก ยอดชำระ การเช็คชื่อ และประวัติรับข้าวที่เชื่อมกับรายชื่อเหล่านี้ด้วย`))return;
+  const btn=$("#deleteSelectedRoster");if(btn){btn.disabled=true;btn.textContent="กำลังลบ...";}
+  try{
+    const paths=new Set();
+    ids.forEach(id=>{paths.add(`members/${id}`);paths.add(`payments/${id}`);});
+    Object.keys(S.att||{}).forEach(key=>{if(ids.some(id=>key.endsWith("_"+id)))paths.add(`attendance/${key}`);});
+    Object.keys(S.claims||{}).forEach(key=>{if(ids.some(id=>key.endsWith("_"+id)))paths.add(`claims/${key}`);});
+    const refs=[...paths].map(path=>db.doc(path));
+    const chunkSize=450;
+    for(let i=0;i<refs.length;i+=chunkSize){
+      const batch=db.batch();
+      refs.slice(i,i+chunkSize).forEach(ref=>batch.delete(ref));
+      await batch.commit();
+    }
+    ids.forEach(id=>selectedRosterIds.delete(id));
+    renderRosterList();
+    alert(`ลบรายชื่อสำเร็จ ${ids.length} คน และลบข้อมูลที่เกี่ยวข้องแล้ว`);
+  }catch(err){
+    if(btn){btn.disabled=false;btn.textContent="🗑️ ลบที่เลือก";}
+    alert("ลบรายชื่อไม่สำเร็จ ("+(err.code||err.message)+")\nกรุณาตรวจสอบสิทธิ์ Firestore และลองอีกครั้ง");
+  }
 }
 function renderRosterList(){
   const el=$("#rosterList");if(!el)return;
@@ -1202,14 +1260,17 @@ function renderRosterList(){
   const list=S.members.filter(m=>matchSearch(m,rosterQ));
   el.innerHTML=list.map(m=>{
     const statusTxt=m.pass?"สมัครแล้ว":"ยังไม่สมัคร";
-    return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04);display:flex;flex-direction:column;gap:8px">
-     <div><div style="font-weight:700">${e(m.first)} ${e(m.last)}</div><div class="mu">${e(m.grade||"-")} • ${statusTxt}</div></div>
+    const checked=selectedRosterIds.has(m.id)?"checked":"";
+    return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04);display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+     <input type="checkbox" ${checked} aria-label="เลือกลบ ${e(m.first)} ${e(m.last)}" onchange="setRosterSelected('${m.id}',this.checked)" style="width:19px;height:19px;flex:none;margin:0;accent-color:#facc15;cursor:pointer">
+     <div style="flex:1 1 180px;min-width:0"><div style="font-weight:700">${e(m.first)} ${e(m.last)}</div><div class="mu">${e(m.grade||"-")} • ${statusTxt}</div></div>
      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <button class="sm ${m.team?"on":"g"}" style="white-space:nowrap" onclick="team('${m.id}',${!m.team})">${m.team?"อยู่ในสี ✓":"+ เข้าสี"}</button>
       <button class="sm g" style="white-space:nowrap" onclick="if(confirm('ลบ?'))db.doc('members/${m.id}').delete()">ลบ</button>
      </div>
     </div>`;
   }).join("")||`<div class="mu" style="text-align:center;padding:12px">ยังไม่มีรายชื่อ</div>`;
+  updateRosterBulkControls();
 }
 
 function set(){
