@@ -505,6 +505,19 @@ body.logged-out #app{max-width:900px}
 @media(max-width:640px){.songbook-intro{padding:18px}.songbook-intro h2{font-size:1.25rem}.songbook-mark{font-size:3rem}.song-item{padding:13px 14px}.song-lyrics{padding:12px 2px 1px;font-size:.94rem}}
 </style>
 
+
+<style id="payment-list-numbering">
+.pay-person{display:flex;align-items:center;gap:10px;min-width:0}
+.pay-number{
+  display:inline-grid;place-items:center;flex:0 0 34px;height:34px;border-radius:10px;
+  background:linear-gradient(140deg,#ffe66d,#d6a300);color:#171406;
+  border:1px solid rgba(255,235,130,.55);font:700 .88rem/1 "Mitr",sans-serif;
+  box-shadow:0 3px 10px rgba(250,204,21,.12)
+}
+.pay-person-name{min-width:0;font-weight:700;overflow-wrap:anywhere}
+@media(max-width:480px){.pay-number{flex-basis:30px;height:30px;border-radius:9px;font-size:.82rem}}
+</style>
+
 </head><body>
 <audio id="bgm" loop preload="metadata"></audio>
 <header class="site-header">
@@ -1023,11 +1036,11 @@ function payList(){
   const r=T().filter(m=>matchSearch(m,pq));
   if(!r.length){el.innerHTML=`<div class="mu" style="text-align:center;padding:12px">ไม่พบรายชื่อที่ค้นหา</div>`;}
   else if(adm){
-    el.innerHTML=r.map(m=>{
+    el.innerHTML=r.map((m,i)=>{
       const need=getFee(m),p=paid(m.id),ok=p>=need;
       return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04)">
        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
-        <div><div style="font-weight:700">${e(m.first)} ${e(m.last)}</div><div class="mu">${e(m.grade||"-")} • ยอด ${need} บาท</div></div>
+        <div class="pay-person"><span class="pay-number">${i+1}</span><div><div class="pay-person-name">${e(m.first)} ${e(m.last)}</div><div class="mu">${e(m.grade||"-")} • ยอด ${need} บาท</div></div></div>
         <span class="${ok?"ok":"no"}">${ok?"ครบแล้ว":"ค้าง "+(need-p)+" บาท"}</span>
        </div>
        <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
@@ -1037,10 +1050,10 @@ function payList(){
       </div>`;
     }).join("");
   }else{
-    el.innerHTML=r.map(m=>{
+    el.innerHTML=r.map((m,i)=>{
       const need=getFee(m),p=paid(m.id),ok=p>=need;
       return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04);display:flex;justify-content:space-between;align-items:center;gap:10px">
-       <div><div style="font-weight:700">${e(m.first)} ${e(m.last)}</div><div class="mu">${e(m.grade||"-")} • จ่าย ${p}/${need} บาท</div></div>
+       <div class="pay-person"><span class="pay-number">${i+1}</span><div><div class="pay-person-name">${e(m.first)} ${e(m.last)}</div><div class="mu">${e(m.grade||"-")} • จ่าย ${p}/${need} บาท</div></div></div>
        <span class="${ok?"ok":"no"}" style="white-space:nowrap">${ok?"ครบแล้ว":"ค้าง "+(need-p)+" บาท"}</span>
       </div>`;
     }).join("");
