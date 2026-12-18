@@ -827,17 +827,57 @@ function adm_a(){
  return`<div class="card"><h2>📝 สร้างประกาศ</h2><input id="at" placeholder="หัวข้อ"><textarea id="ab" rows="3" placeholder="รายละเอียด"></textarea><button onclick="addA()">โพสต์</button></div>
  ${S.ann.map(a=>`<div class="card"><b>${e(a.title)}</b> <button class="g sm" onclick="db.doc('announcements/${a.id}').delete()">ลบ</button><br>${e(a.body)}</div>`).join("")}`;
 }
-async function addBulk(){const ls=$("#bulk").value.split("\n").map(s=>s.trim().split(/\s+/)).filter(a=>a.length>=2);
- for(const [f,l,g] of ls){const id=await mid(f,l),o=S.members.find(x=>x.id==id);const{id:_,...d}=o||{};await W("members/"+id,{...d,first:f,last:l,grade:g||d.grade||"",pass:d.pass||"",team:true,ts:d.ts||Date.now()})}
- $("#bulk").value="";document.activeElement.blur();alert("เพิ่ม "+ls.length+" รายชื่อแล้ว");draw()}
-function team(id,v){const m=S.members.find(x=>x.id==id);const{id:_,...d}=m;W("members/"+id,{...d,team:v})}
-function addA(){if(!$("#at").value)return;W("announcements/a"+Date.now(),{title:$("#at").value,body:$("#ab").value,ts:Date.now()});$("#at").value=$("#ab").value=""}
-function set(){
- return`<div class="card"><h2>⚙️ ตั้งค่า</h2>
- ค่าใช้จ่ายสำรองกรณีไม่ระบุชั้น (บาท)<input id="fee" type="number" value="${S.cfg.fee}">
- มื้ออาหาร (คั่นด้วย ,)<input id="ml" value="${e(S.cfg.meals)}">
- ไฟล์เพลงประกอบเว็บ (เช่น musickj.mp3 • เว้นว่างเพื่อปิด)<input id="bgmUrl" placeholder="musickj.mp3" value="${e(S.cfg.bgm||"musickj.mp3")}">
- <button onclick="W('config/main',{fee:+$('#fee').value,meals:$('#ml').value,bgm:$('#bgmUrl').value.trim()});alert('บันทึกแล้ว')">บันทึก</button></div>`;
+async function addBulk(){
+ const el=$("#bulk");
+ if(!el)return;
+ const lines=el.value
+  .split(/\r?\n/)
+  .map(s=>s.trim())
+  .filter(Boolean);
+ if(!lines.length){
+  alert("กรุณาพิมพ์รายชื่ออย่างน้อย 1 คน");
+  return;
+ }
+
+ const prefixes=["เด็กชาย","เด็กหญิง","นาย","นางสาว","นาง","ด.ช.","ด.ญ."];
+ let added=0;
+
+ for(let i=0;i<lines.length;i++){
+  const parts=lines[i].split(/\s+/).filter(Boolean);
+  if(parts.length<2)continue;
+
+  let first="",last="",grade="";
+  if(prefixes.includes(parts[0])){
+   // เช่น: เด็กหญิงสุรนุช สมโภชน์ ม.5/2 หรือ เด็กชาย ณัฐกร แซ่ลิ้ม ม.2/1
+   if(parts[0].length>3 && parts.length>=2){
+    first=parts[0];
+    last=parts.slice(1,-1).join(" ")||"";
+    grade=parts.length>=3?parts[parts.length-1]:"";
+   }else{
+    first=(parts[0]+(parts[1]||"")).trim();
+    last=parts[2]||"";
+    grade=parts[3]||"";
+   }
+  }else{
+   // รูปแบบเดิม: ชื่อ นามสกุล ชั้น
+   first=parts[0];
+   last=parts[1]||"";
+   grade=parts.slice(2).join(" ");
+  }
+
+  const id="m_"+Date.now()+"_"+i+"_"+Math.random().toString(36).slice(2,6);
+  await W("members/"+id,{
+   first,
+   last,
+   grade,
+   team:true,
+   pass:false
+  });
+  added++;
+ }
+
+ el.value="";
+ alert(added?`เพิ่มเข้าสีเหลืองแล้ว ${added} คน`:"ไม่พบข้อมูลที่รูปแบบถูกต้อง");
 }
 function roster(){
  return`<div class="card"><h2>➕ เพิ่มชื่อเข้าสีเหลือง</h2><p class="mu">พิมพ์ 1 คนต่อ 1 บรรทัด: ชื่อ นามสกุล ชั้น (เว้นวรรค)</p><textarea id="bulk" rows="5" placeholder="สมชาย ใจดี ม.5/2"></textarea><button onclick="addBulk()">เพิ่มเข้าสี</button></div>
