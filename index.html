@@ -561,6 +561,7 @@ const S={members:[],payments:{},att:{},matches:[],ann:[],claims:{},cfg:{fee:100,
 let db=null,me=null,isAdmin=false,adm=false,tab="home",authMode="login",msg="",day=new Date().toISOString().slice(0,10),scanMsg="",stream=null,scanTimer=null,dbErr="";
 let q="",vq="",pq="",rosterQ="";
 const selectedRosterIds=new Set();
+let rosterReconcileBusy=false;
 let claimsLoaded=false, claimsSnapshotLoaded=false, knownMyClaims=new Set();
 
 // เก็บรายการรับอาหารที่มีอยู่แล้วเป็นฐาน เพื่อแจ้งเตือนเฉพาะรายการใหม่หลังนักเรียนเข้าสู่ระบบ
@@ -681,8 +682,67 @@ function updatedMemberGrade(oldGrade,newGrade){
   if(oldLevel&&newLevel&&oldLevel===newLevel&&!oldHasRoom&&newHasRoom)return newValue;
   return oldValue;
 }
+async function reconcileDuplicateRosterRecords(forceMemberId=null){
+  // ผู้ดูแลระบบตรวจจับและรวมบัญชีที่สมัครแล้วกับรายชื่อที่เพิ่มล่วงหน้า
+  // นักเรียนสามารถเรียกได้เฉพาะบัญชีของตัวเองหลังตรวจรหัสผ่านผ่านแล้ว
+  if(!db||rosterReconcileBusy||(!isAdmin&&!forceMemberId))return;
+  rosterReconcileBusy=true;
+  try{
+    const snap=await db.collection("members").get();
+    const records=snap.docs.map(doc=>({id:doc.id,...doc.data()})).filter(m=>!m.mergedInto);
+    const groups=new Map();
+    records.forEach(m=>{
+      const key=memberNameKey(m);
+      if(!key)return;
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(m);
+    });
+
+    const plans=[];
+    for(const group of groups.values()){
+      if(forceMemberId&&!group.some(m=>m.id===forceMemberId))continue;
+      const registered=group.filter(m=>!!m.pass);
+      const rosterOnly=group.filter(m=>!!m.team&&!m.pass);
+      // รวมให้อัตโนมัติเฉพาะกรณีพบคู่ที่ชัดเจน 1 บัญชีสมัครแล้ว + 1 รายชื่อทีม
+      if(registered.length===1&&rosterOnly.length===1){
+        plans.push({account:registered[0],roster:rosterOnly[0]});
+      }
+    }
+    if(!plans.length)return;
+
+    const batch=db.batch();
+    const changes=[];
+    for(const {account,roster} of plans){
+      const grade=updatedMemberGrade(account.grade,roster.grade);
+      const accountData={...account,team:true,grade,rosterLinkedAt:Date.now()};
+      const rosterData={...roster,team:false,mergedInto:account.id,mergedAt:Date.now()};
+      delete accountData.id;
+      delete rosterData.id;
+      batch.set(db.doc("members/"+account.id),accountData);
+      batch.set(db.doc("members/"+roster.id),rosterData);
+      changes.push({accountId:account.id,rosterId:roster.id,grade});
+      selectedRosterIds.delete(roster.id);
+    }
+    await batch.commit();
+
+    // อัปเดตหน้าจอทันที; Firestore snapshot จะยืนยันข้อมูลอีกครั้ง
+    S.members=S.members.map(m=>{
+      const change=changes.find(x=>x.accountId===m.id||x.rosterId===m.id);
+      if(!change)return m;
+      if(m.id===change.accountId)return {...m,team:true,grade:change.grade,rosterLinkedAt:Date.now()};
+      return {...m,team:false,mergedInto:change.accountId,mergedAt:Date.now()};
+    });
+    if(tab==="roster")renderRosterList();
+  }catch(err){
+    console.error("reconcileDuplicateRosterRecords:",err);
+  }finally{
+    rosterReconcileBusy=false;
+  }
+}
+
 const meals=()=>String(S.cfg.meals||"").split(",").map(x=>x.trim()).filter(Boolean);
-const T=()=>S.members.filter(m=>m.team);
+const activeMembers=()=>S.members.filter(m=>!m.mergedInto);
+const T=()=>S.members.filter(m=>m.team&&!m.mergedInto);
 const paid=id=>(+S.payments[id]?.amount||0);
 
 function matchSearch(m,kw){
@@ -789,7 +849,10 @@ function init(){
     s=>{dbErr="";fn(s.docs);draw()},
     err=>{console.error(err);dbErr="⚠️ เชื่อมต่อฐานข้อมูลไม่ได้ ("+err.code+")";draw()}
   );
-  sub("members",d=>S.members=d.map(x=>({id:x.id,...x.data()})));
+  sub("members",d=>{
+    S.members=d.map(x=>({id:x.id,...x.data()}));
+    if(isAdmin)reconcileDuplicateRosterRecords();
+  });
   sub("payments",d=>{S.payments={};d.forEach(x=>S.payments[x.id]=x.data())});
   sub("attendance",d=>{S.att={};d.forEach(x=>S.att[x.id]=1)});
   sub("claims",d=>{
@@ -1001,14 +1064,18 @@ async function login(){
     if(!member||member.pass!==await sha(member.id+p)){
       msg="ชื่อหรือรหัสผ่านไม่ถูกต้อง";return auth();
     }
-    me=member.id;save("yid",member.id);prepareMealNotifications();msg="";draw();
+    me=member.id;save("yid",member.id);prepareMealNotifications();
+    await reconcileDuplicateRosterRecords(member.id);
+    msg="";draw();
   }catch(err){msg="เข้าสู่ระบบไม่ได้ ("+(err.code||err.message)+")";return auth()}
 }
 function logout(){me=null;isAdmin=false;adm=false;authMode="login";claimsLoaded=false;knownMyClaims=new Set();save("yid","");save("yadm","");draw()}
 const ADM="ed9b514ec5b502e5fbe7f183b19f25074363eb186fef2d356733d44614ec79dd";
 async function adminLogin(){
   if(await sha($("#f").value.trim()+"|"+$("#p").value)!=ADM){msg="ชื่อหรือรหัสแอดมินไม่ถูกต้อง";return auth()}
-  isAdmin=true;adm=true;tab="checkin";save("yadm","1");msg="";draw();
+  isAdmin=true;adm=true;tab="checkin";save("yadm","1");
+  reconcileDuplicateRosterRecords();
+  msg="";draw();
 }
 
 function home(){
@@ -1280,7 +1347,7 @@ function roster(){
   return`<div class="card"><h2>➕ เพิ่มชื่อเข้าสีเหลือง</h2><p class="mu">พิมพ์ 1 คนต่อ 1 บรรทัด: ชื่อ นามสกุล ชั้น </p>
    <textarea id="bulk" rows="5" placeholder="เช่น เด็กชายสมชาย ใจดี ม.1/1"></textarea>
    <button id="bulkBtn" onclick="addBulk()">เพิ่มเข้าสี</button></div>
-   <div class="card"><h2 id="rosterTitle">👥 รายชื่อ (อยู่ในสี ${T().length}/${S.members.length})</h2>
+   <div class="card"><h2 id="rosterTitle">👥 รายชื่อ (อยู่ในสี ${T().length}/${activeMembers().length})</h2>
    <input id="qrq" placeholder="ค้นหารายชื่อหรือชั้น" value="${e(rosterQ)}" oninput="rosterQ=this.value;renderRosterList()">
    <div class="roster-bulkbar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:4px 0 12px;border:1px solid var(--bd);border-radius:12px;background:rgba(250,204,21,.06)">
     <label style="display:inline-flex;align-items:center;gap:7px;margin:0;cursor:pointer;flex:1 1 190px"><input id="selectAllRoster" type="checkbox" style="width:18px;height:18px;margin:0;accent-color:#facc15" onchange="toggleVisibleRoster(this.checked)"> เลือกทั้งหมดในผลค้นหา</label>
@@ -1291,7 +1358,7 @@ function roster(){
    <div id="rosterList" style="display:grid;gap:10px;margin-top:8px"></div></div>`+(setTimeout(renderRosterList,0),"");
 }
 function updateRosterBulkControls(){
-  const visible=S.members.filter(m=>matchSearch(m,rosterQ));
+  const visible=activeMembers().filter(m=>matchSearch(m,rosterQ));
   const count=$("#rosterSelectedCount"),btn=$("#deleteSelectedRoster"),all=$("#selectAllRoster");
   if(count)count.textContent=`เลือกแล้ว ${selectedRosterIds.size} คน`;
   if(btn)btn.disabled=!adm||selectedRosterIds.size===0;
@@ -1309,7 +1376,7 @@ function setRosterSelected(id,checked){
 }
 function toggleVisibleRoster(checked){
   if(!adm)return;
-  S.members.filter(m=>matchSearch(m,rosterQ)).forEach(m=>checked?selectedRosterIds.add(m.id):selectedRosterIds.delete(m.id));
+  activeMembers().filter(m=>matchSearch(m,rosterQ)).forEach(m=>checked?selectedRosterIds.add(m.id):selectedRosterIds.delete(m.id));
   renderRosterList();
 }
 function clearRosterSelection(){selectedRosterIds.clear();renderRosterList();}
@@ -1343,8 +1410,8 @@ async function deleteSelectedRoster(){
 }
 function renderRosterList(){
   const el=$("#rosterList");if(!el)return;
-  const title=$("#rosterTitle");if(title)title.textContent=`👥 รายชื่อ (อยู่ในสี ${T().length}/${S.members.length})`;
-  const list=S.members.filter(m=>matchSearch(m,rosterQ));
+  const title=$("#rosterTitle");if(title)title.textContent=`👥 รายชื่อ (อยู่ในสี ${T().length}/${activeMembers().length})`;
+  const list=activeMembers().filter(m=>matchSearch(m,rosterQ));
   el.innerHTML=list.map(m=>{
     const statusTxt=m.pass?"สมัครแล้ว":"ยังไม่สมัคร";
     const checked=selectedRosterIds.has(m.id)?"checked":"";
