@@ -172,6 +172,23 @@ video{width:100%;max-height:280px;border-radius:14px;background:#000;object-fit:
   font-family:"Mitr",sans-serif;font-weight:700;font-size:1.15rem
 }
 @keyframes popIn{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
+
+/* Attendance statuses and checked-date history */
+.att-history{margin:12px 0 16px;padding:13px 14px;border:1px solid var(--bd);border-radius:14px;background:rgba(250,204,21,.045)}
+.att-history-title{font-weight:700;color:var(--tx);margin-bottom:9px}
+.att-day-list{display:flex;gap:8px;flex-wrap:wrap}
+.att-day-btn{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;white-space:normal;min-width:145px;max-width:100%;padding:8px 11px;background:#202226;color:var(--tx);border:1px solid rgba(255,255,255,.13);box-shadow:none}
+.att-day-btn.on{background:linear-gradient(135deg,#ffe66d,#eab308);color:#171406;border-color:#ffe98a}
+.att-day-btn small{font-size:.72rem;font-weight:500;opacity:.82;line-height:1.35}
+.att-status-buttons{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.att-status-buttons button{min-width:66px}
+.att-status-buttons button.status-absent.on{background:linear-gradient(135deg,#ffb1b1,#e45d67);border-color:#ffb1b1;color:#31070a}
+.att-status-buttons button.status-leave.on{background:linear-gradient(135deg,#c6b5ff,#8b6de0);border-color:#c6b5ff;color:#170d35}
+.att-status-buttons button.status-present.on{background:linear-gradient(135deg,#ffe66d,#eab308);border-color:#ffe98a;color:#171406}
+.att-totals{display:flex;gap:7px;flex-wrap:wrap;margin-top:5px}
+.att-totals span{font-size:.8rem;border:1px solid var(--bd);background:rgba(255,255,255,.035);border-radius:8px;padding:3px 8px;white-space:nowrap}
+@media(max-width:640px){.att-day-btn{flex:1 1 135px}.att-status-buttons button{flex:1 1 75px}}
+
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Mitr:wght@500;600;700&family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
 
@@ -771,14 +788,34 @@ function getAttDays(){
     const idx=k.indexOf("_");
     if(idx>0)set.add(k.slice(0,idx));
   });
-  return [...set];
+  return [...set].sort();
+}
+// Legacy attendance records without a status are treated as "มา".
+function getAttStatus(id,date=day){
+  const record=S.att[date+"_"+id];
+  if(!record)return "";
+  const status=record&&typeof record==="object"?record.status:"มา";
+  return ["มา","ขาด","ลา"].includes(status)?status:"มา";
 }
 function attSummary(id){
   const days=getAttDays();
-  const total=days.length;
-  const present=days.filter(d=>S.att[d+"_"+id]).length;
-  const absent=Math.max(0,total-present);
-  return{total,present,absent};
+  const statuses=days.map(d=>getAttStatus(id,d));
+  const present=statuses.filter(x=>x==="มา").length;
+  const absent=statuses.filter(x=>x==="ขาด").length;
+  const leave=statuses.filter(x=>x==="ลา").length;
+  const unmarked=Math.max(0,days.length-present-absent-leave);
+  return{total:days.length,present,absent,leave,unmarked};
+}
+function getAttDaySummary(date){
+  const statuses=T().map(m=>getAttStatus(m.id,date));
+  const present=statuses.filter(x=>x==="มา").length;
+  const absent=statuses.filter(x=>x==="ขาด").length;
+  const leave=statuses.filter(x=>x==="ลา").length;
+  return{present,absent,leave,unmarked:Math.max(0,T().length-present-absent-leave)};
+}
+function formatAttDate(value){
+  const d=new Date(value+"T00:00:00");
+  return Number.isNaN(d.getTime())?value:d.toLocaleDateString("th-TH",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
 }
 
 const dt=s=>new Date(s).toLocaleString("th-TH",{dateStyle:"medium",timeStyle:"short"});
@@ -855,7 +892,7 @@ function init(){
     if(isAdmin)reconcileDuplicateRosterRecords();
   });
   sub("payments",d=>{S.payments={};d.forEach(x=>S.payments[x.id]=x.data())});
-  sub("attendance",d=>{S.att={};d.forEach(x=>S.att[x.id]=1)});
+  sub("attendance",d=>{S.att={};d.forEach(x=>S.att[x.id]=x.data()||{})});
   sub("claims",d=>{
     const next={};
     d.forEach(x=>{next[x.id]=x.data()});
@@ -1127,7 +1164,7 @@ function home(){
   const myFee=m?getFee(m):+S.cfg.fee;
   const teamMembers=T();
   const paidCount=teamMembers.filter(x=>full(x.id)).length;
-  const todayCount=teamMembers.filter(x=>S.att[day+"_"+x.id]).length;
+  const todayCount=teamMembers.filter(x=>getAttStatus(x.id,day)==="มา").length;
   const announcements=S.ann.slice(0,5);
   const recentMatches=S.matches.slice(0,3);
   const paymentPercent=m?Math.min(100,Math.round(paid(m.id)/Math.max(1,myFee)*100)):0;
@@ -1161,7 +1198,7 @@ function matches(){
 function att_view(){
   const totalDays=getAttDays().length;
   return`<div class="card"><h2>📋 สถิติการมาของสมาชิกสีเหลือง</h2>
-   <p class="mu">เช็คชื่อแล้วทั้งหมด ${totalDays} วัน</p>
+   <p class="mu">มีวันที่บันทึกการเช็คชื่อแล้ว ${totalDays} วัน แยกเป็น มา / ขาด / ลา</p>
    <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(vq)}" oninput="vq=this.value;viewList()" onkeyup="vq=this.value;viewList()" id="qv">
    <div id="vlst" style="display:grid;gap:10px;margin-top:8px"></div></div>`+(setTimeout(viewList,0),"");
 }
@@ -1172,9 +1209,9 @@ function viewList(){
   if(!r.length){el.innerHTML=`<div class="mu" style="text-align:center;padding:12px">ไม่พบรายชื่อที่ค้นหา</div>`;return;}
   el.innerHTML=r.map(m=>{
     const s=attSummary(m.id);
-    return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04);display:flex;flex-direction:column;gap:6px">
+    return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04);display:flex;flex-direction:column;gap:7px">
      <div><div style="font-weight:700">${e(m.first)} ${e(m.last)}</div><div class="mu">${e(m.grade||"-")}</div></div>
-     <div style="display:flex;gap:14px;align-items:center;white-space:nowrap"><span class="ok">มา ${s.present} วัน</span><span class="no">ไม่มา ${s.absent} วัน</span></div>
+     <div class="att-totals"><span class="ok">มา ${s.present} วัน</span><span class="no">ขาด ${s.absent} วัน</span><span style="color:#c6b5ff">ลา ${s.leave} วัน</span><span class="mu">ยังไม่เช็ค ${s.unmarked} วัน</span></div>
     </div>`;
   }).join("");
 }
@@ -1188,26 +1225,61 @@ function qr(){
 }
 
 function checkin(){
-  return`<div class="card"><h2>✅ เช็คชื่อ</h2><input type="date" value="${day}" onchange="day=this.value;draw()">
-   <input placeholder="ค้นหาชื่อ" value="${e(q)}" oninput="q=this.value;renderCheckinRows()" onkeyup="q=this.value;renderCheckinRows()" id="qs"><div class="mu" id="cnt"></div><div id="lst" style="display:grid;gap:10px;margin-top:10px"></div></div>`+(setTimeout(renderCheckinRows,0),"");
+  return`<div class="card"><h2>✅ เช็คชื่อ</h2>
+   <label for="attDate">วันที่กำลังเช็คชื่อ</label><input id="attDate" type="date" value="${day}" onchange="day=this.value;draw()">
+   <div class="att-history"><div class="att-history-title">🗓️ วันที่เคยเช็คชื่อแล้ว</div><div id="attDays" class="att-day-list"><span class="mu">กำลังโหลดวันที่...</span></div></div>
+   <input placeholder="ค้นหาชื่อ" value="${e(q)}" oninput="q=this.value;renderCheckinRows()" onkeyup="q=this.value;renderCheckinRows()" id="qs">
+   <div class="mu" id="cnt"></div><div id="lst" style="display:grid;gap:10px;margin-top:10px"></div></div>`+(setTimeout(renderCheckinRows,0),"");
+}
+function renderAttendanceDayHistory(){
+  const el=$("#attDays");if(!el)return;
+  const days=getAttDays().slice().reverse();
+  if(!days.length){el.innerHTML='<span class="mu">ยังไม่มีวันที่บันทึกเช็คชื่อ</span>';return;}
+  el.innerHTML=days.map(d=>{
+    const s=getAttDaySummary(d);
+    return`<button class="att-day-btn ${d===day?"on":""}" onclick="day='${d}';draw()"><span>${formatAttDate(d)}</span><small>มา ${s.present} · ขาด ${s.absent} · ลา ${s.leave} · ยังไม่เช็ค ${s.unmarked}</small></button>`;
+  }).join("");
 }
 function renderCheckinRows(){
   const el=$("#lst");if(!el)return;
   const inp=$("#qs");if(inp)q=inp.value;
   const r=T().filter(m=>matchSearch(m,q));
+  const all=T();
+  const present=all.filter(m=>getAttStatus(m.id,day)==="มา").length;
+  const absent=all.filter(m=>getAttStatus(m.id,day)==="ขาด").length;
+  const leave=all.filter(m=>getAttStatus(m.id,day)==="ลา").length;
+  const unmarked=Math.max(0,all.length-present-absent-leave);
   const cnt=$("#cnt");
-  if(cnt)cnt.textContent="มาแล้ว "+T().filter(m=>S.att[day+"_"+m.id]).length+" / "+T().length+" คน (เช็คชื่อแล้ว "+getAttDays().length+" วัน)";
+  if(cnt)cnt.innerHTML=`วันที่ ${formatAttDate(day)} · <span class="ok">มา ${present}</span> · <span class="no">ขาด ${absent}</span> · <span style="color:#c6b5ff">ลา ${leave}</span> · ยังไม่เช็ค ${unmarked} คน / ทั้งหมด ${all.length} คน`;
+  renderAttendanceDayHistory();
   if(!r.length){el.innerHTML=`<div class="mu" style="text-align:center;padding:12px">ไม่พบรายชื่อที่ค้นหา</div>`;return;}
   el.innerHTML=r.map(m=>{
     const s=attSummary(m.id);
-    const here=!!S.att[day+"_"+m.id];
-    return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04);display:flex;flex-direction:column;gap:8px">
-     <div><div style="font-weight:700">${e(m.first)} ${e(m.last)}</div><div class="mu">${e(m.grade||"-")} • <span class="ok">มา ${s.present} วัน</span> / <span class="no">ไม่มา ${s.absent} วัน</span></div></div>
-     <div style="display:flex;gap:8px;align-items:center"><button class="sm ${here?"on":"g"}" style="white-space:nowrap" onclick="tog('${m.id}')">${here?"มาแล้ว ✓":"ยังไม่มา"}</button></div>
+    const current=getAttStatus(m.id,day);
+    return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04);display:flex;flex-direction:column;gap:9px">
+     <div><div style="font-weight:700">${e(m.first)} ${e(m.last)}</div><div class="mu">${e(m.grade||"-")}</div>
+      <div class="att-totals"><span class="ok">มา ${s.present} วัน</span><span class="no">ขาด ${s.absent} วัน</span><span style="color:#c6b5ff">ลา ${s.leave} วัน</span></div>
+     </div>
+     <div class="att-status-buttons" aria-label="สถานะการมา ${e(m.first)} ${e(m.last)}">
+      <button class="sm status-present ${current==="มา"?"on":"g"}" aria-pressed="${current==="มา"}" title="กดซ้ำเพื่อล้างสถานะ" onclick="setAttStatus('${m.id}','มา')">มา ${current==="มา"?"✓":""}</button>
+      <button class="sm status-absent ${current==="ขาด"?"on":"g"}" aria-pressed="${current==="ขาด"}" title="กดซ้ำเพื่อล้างสถานะ" onclick="setAttStatus('${m.id}','ขาด')">ขาด ${current==="ขาด"?"✓":""}</button>
+      <button class="sm status-leave ${current==="ลา"?"on":"g"}" aria-pressed="${current==="ลา"}" title="กดซ้ำเพื่อล้างสถานะ" onclick="setAttStatus('${m.id}','ลา')">ลา ${current==="ลา"?"✓":""}</button>
+      <button class="sm g" ${current?"":"disabled"} title="ล้างสถานะและยกเลิกการเช็คชื่อ" onclick="setAttStatus('${m.id}',null)">ล้างสถานะ</button>
+     </div>
     </div>`;
   }).join("");
 }
-function tog(id){const k=day+"_"+id;S.att[k]?db.doc("attendance/"+k).delete().catch(()=>alert("ไม่มีสิทธิ์")):W("attendance/"+k,{ts:Date.now()})}
+async function setAttStatus(id,status){
+  if(status!==null&&!["มา","ขาด","ลา"].includes(status))return;
+  const key=day+"_"+id;
+  const path="attendance/"+key;
+  // กดสถานะที่เลือกอยู่ซ้ำอีกครั้ง = ยกเลิกเครื่องหมาย
+  if(status===null||getAttStatus(id,day)===status){
+    try{await db.doc(path).delete();}catch(err){alert("ล้างสถานะไม่สำเร็จ ("+(err.code||err.message)+")");}
+    return;
+  }
+  await W(path,{status,ts:Date.now()});
+}
 
 function pay(){
   return`<div class="card"><h2>💰 การเงิน (ม.1–3: 50฿ • ม.4–5: 70฿ • ม.6: 100฿)</h2>
