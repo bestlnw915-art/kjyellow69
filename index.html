@@ -758,7 +758,7 @@ async function addBulk(){
 
 function roster(){
   return`<div class="card"><h2>➕ เพิ่มชื่อเข้าสีเหลือง</h2><p class="mu">พิมพ์ 1 คนต่อ 1 บรรทัด: ชื่อ นามสกุล ชั้น </p>
-   <textarea id="bulk" rows="5" placeholder="เด็กชายสมชาย ใจดี ม.1/1"></textarea>
+   <textarea id="bulk" rows="5" placeholder="เช่น เด็กชายสมชาย ใจดี ม.1/1"></textarea>
    <button id="bulkBtn" onclick="addBulk()">เพิ่มเข้าสี</button></div>
    <div class="card"><h2 id="rosterTitle">👥 รายชื่อ (อยู่ในสี ${T().length}/${S.members.length})</h2>
    <input id="qrq" placeholder="ค้นหารายชื่อหรือชั้น" value="${e(rosterQ)}" oninput="rosterQ=this.value;renderRosterList()">
