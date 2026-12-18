@@ -646,6 +646,41 @@ async function sha(t){
   return btoa(unescape(encodeURIComponent(t)));
 }
 const mid=async(f,l)=>(await sha(f.trim()+"|"+l.trim())).slice(0,10);
+
+// จับคู่รายชื่อที่แอดมินเพิ่มไว้ล่วงหน้ากับบัญชีที่นักเรียนสมัครภายหลัง
+function compactNamePart(value){
+  return String(value??"").normalize("NFC").toLowerCase()
+    .replace(/\([^)]*\)/g,"")
+    .replace(/[\s\u200b\u200c\u200d]+/g,"")
+    .replace(/[.·,\-]/g,"");
+}
+function stripThaiNamePrefix(value){
+  let name=compactNamePart(value);
+  const prefixes=["เด็กหญิง","เด็กชาย","นางสาว","ดญ","ดช","นาย","นาง"];
+  for(const prefix of prefixes){
+    if(name.startsWith(prefix)){name=name.slice(prefix.length);break;}
+  }
+  return name;
+}
+function personNameKey(first,last){
+  return stripThaiNamePrefix(compactNamePart(first)+compactNamePart(last));
+}
+function memberNameKey(member){
+  return personNameKey(member?.first,member?.last);
+}
+function updatedMemberGrade(oldGrade,newGrade){
+  const oldValue=String(oldGrade||"").trim();
+  const newValue=String(newGrade||"").trim();
+  if(!newValue)return oldValue;
+  if(!oldValue)return newValue;
+  const oldLevel=oldValue.match(/ม\.?\s*([1-6])/i)?.[1];
+  const newLevel=newValue.match(/ม\.?\s*([1-6])/i)?.[1];
+  const oldHasRoom=/\/\s*\d+/.test(oldValue);
+  const newHasRoom=/\/\s*\d+/.test(newValue);
+  // เติมห้องให้ข้อมูลเดิมที่มีเพียงระดับชั้น เช่น ม.5 -> ม.5/2
+  if(oldLevel&&newLevel&&oldLevel===newLevel&&!oldHasRoom&&newHasRoom)return newValue;
+  return oldValue;
+}
 const meals=()=>String(S.cfg.meals||"").split(",").map(x=>x.trim()).filter(Boolean);
 const T=()=>S.members.filter(m=>m.team);
 const paid=id=>(+S.payments[id]?.amount||0);
@@ -914,22 +949,61 @@ function auth(banner=""){
 async function reg(){
   const f=$("#f").value.trim(),l=$("#l").value.trim(),g=$("#g").value.trim(),p=$("#p").value;
   if(!f||!l||p.length<4){msg="กรอกชื่อ นามสกุล และรหัสผ่านอย่างน้อย 4 ตัว";return auth()}
-  const id=await mid(f,l);
+  const generatedId=await mid(f,l);
+  const inputNameKey=personNameKey(f,l);
   try{
-    const x=await db.doc("members/"+id).get();
-    const o=x.exists?x.data():{};
-    if(o.pass){msg="มีชื่อนี้สมัครแล้ว";return auth()}
-    await db.doc("members/"+id).set({...o,first:f,last:l,grade:g||o.grade||"",pass:await sha(id+p),ts:Date.now()});
-  }catch(err){msg="บันทึกไม่ได้ ("+err.code+")";return auth()}
-  me=id;save("yid",id);prepareMealNotifications();msg="";draw();
+    // อ่านข้อมูลล่าสุดจาก Firestore เพื่อไม่ให้พลาดรายชื่อที่แอดมินเพิ่งเพิ่ม
+    const directRef=db.doc("members/"+generatedId);
+    const directSnap=await directRef.get();
+    let memberId=generatedId;
+    let existing=directSnap.exists?directSnap.data():null;
+
+    if(!existing){
+      const rosterSnap=await db.collection("members").get();
+      const nameMatches=rosterSnap.docs
+        .map(doc=>({id:doc.id,data:doc.data()}))
+        .filter(item=>memberNameKey(item.data)===inputNameKey);
+
+      if(nameMatches.length>1){
+        msg="พบรายชื่อที่ชื่อตรงกันมากกว่า 1 คน กรุณาติดต่อแอดมินเพื่อตรวจสอบก่อนสมัคร";
+        return auth();
+      }
+      if(nameMatches.length===1){
+        memberId=nameMatches[0].id;
+        existing=nameMatches[0].data;
+      }
+    }
+
+    if(existing?.pass){msg="ชื่อนี้สมัครแล้ว กรุณาเข้าสู่ระบบ";return auth()}
+
+    const grade=existing?updatedMemberGrade(existing.grade,g):(g||"");
+    const payload=existing
+      ? {...existing,grade,pass:await sha(memberId+p),registeredAt:Date.now()}
+      : {first:f,last:l,grade,team:false,pass:await sha(memberId+p),ts:Date.now()};
+    await db.doc("members/"+memberId).set(payload);
+
+    me=memberId;save("yid",memberId);prepareMealNotifications();msg="";draw();
+  }catch(err){msg="บันทึกไม่ได้ ("+(err.code||err.message)+")";return auth()}
 }
 
 async function login(){
-  const id=await mid($("#f").value,$("#l").value),m=S.members.find(x=>x.id==id);
-  if(!m||m.pass!=await sha(id+$("#p").value)){msg="ชื่อหรือรหัสผ่านไม่ถูกต้อง";return auth()}
-  me=id;save("yid",id);prepareMealNotifications();msg="";draw();
+  const f=$("#f").value.trim(),l=$("#l").value.trim(),p=$("#p").value;
+  const generatedId=await mid(f,l);
+  let member=S.members.find(x=>x.id===generatedId);
+  try{
+    // หากบัญชีผูกกับรายชื่อที่แอดมินเพิ่มไว้ จะค้นหาจากชื่อที่ normalize แล้วด้วย
+    if(!member){
+      const matches=S.members.filter(x=>memberNameKey(x)===personNameKey(f,l));
+      const registered=matches.filter(x=>!!x.pass);
+      if(registered.length===1)member=registered[0];
+      else if(registered.length>1){msg="พบชื่อบัญชีซ้ำหลายรายการ กรุณาติดต่อแอดมิน";return auth()}
+    }
+    if(!member||member.pass!==await sha(member.id+p)){
+      msg="ชื่อหรือรหัสผ่านไม่ถูกต้อง";return auth();
+    }
+    me=member.id;save("yid",member.id);prepareMealNotifications();msg="";draw();
+  }catch(err){msg="เข้าสู่ระบบไม่ได้ ("+(err.code||err.message)+")";return auth()}
 }
-
 function logout(){me=null;isAdmin=false;adm=false;authMode="login";claimsLoaded=false;knownMyClaims=new Set();save("yid","");save("yadm","");draw()}
 const ADM="ed9b514ec5b502e5fbe7f183b19f25074363eb186fef2d356733d44614ec79dd";
 async function adminLogin(){
