@@ -577,6 +577,7 @@ function prepareMealNotifications(){
 }
 let annLoaded=false, knownAnnIds=new Set();
 let editingMatchId=null, addingBulk=false;
+let renderedAuthMode=null, renderedTab=null;
 
 function playBeep(freq=880){
   if(navigator.vibrate)navigator.vibrate([120,60,120]);
@@ -920,6 +921,42 @@ function nav(){
   if(adm)html+=`<div class="nav-group-label">จัดการระบบ</div>${render(adminTabs)}`;
   $("#nav").innerHTML=html;
 }
+// เก็บค่าช่องกรอกไว้ก่อนวาดหน้าใหม่ เพื่อไม่ให้ข้อความหายเมื่อ Firestore ส่ง snapshot
+function captureFormDraft(root){
+  if(!root)return null;
+  const controls=[...root.querySelectorAll("input,textarea,select")];
+  const fields=controls.map(el=>({
+    id:el.id||"",
+    type:(el.type||"").toLowerCase(),
+    value:el.type==="file"?null:el.value,
+    checked:!!el.checked,
+    selectedIndex:typeof el.selectedIndex==="number"?el.selectedIndex:null
+  }));
+  const active=document.activeElement;
+  const activeIndex=controls.indexOf(active);
+  let selection=null;
+  if(activeIndex>=0&&typeof active.selectionStart==="number")
+    selection={start:active.selectionStart,end:active.selectionEnd,direction:active.selectionDirection||"none"};
+  return {fields,activeIndex,activeId:activeIndex>=0?(active.id||""):"",selection};
+}
+function restoreFormDraft(root,draft){
+  if(!root||!draft)return;
+  const controls=[...root.querySelectorAll("input,textarea,select")];
+  draft.fields.forEach((saved,index)=>{
+    let el=saved.id?controls.find(item=>item.id===saved.id):controls[index];
+    if(!el||el.type==="file")return;
+    if(el.type==="checkbox"||el.type==="radio")el.checked=saved.checked;
+    else if(saved.value!==null&&saved.value!==undefined)el.value=saved.value;
+    if(el.tagName==="SELECT"&&saved.selectedIndex!==null&&el.value==="")el.selectedIndex=saved.selectedIndex;
+  });
+  let active=draft.activeId?controls.find(item=>item.id===draft.activeId):controls[draft.activeIndex];
+  if(active){
+    try{active.focus({preventScroll:true});}catch(_){try{active.focus();}catch(__){}}
+    if(draft.selection&&typeof active.setSelectionRange==="function")
+      try{active.setSelectionRange(draft.selection.start,draft.selection.end,draft.selection.direction);}catch(_){}
+  }
+}
+
 function refreshSubList(){
   if(tab=="pay")payList();
   if(tab=="checkin")renderCheckinRows();
@@ -953,7 +990,10 @@ function draw(){
   }
   const meta=tab!=="home"?pageMeta[tab]:null;
   const pageHead=meta?`<div class="page-heading"><div><span class="eyebrow">${meta[0]}</span><h2>${meta[1]}</h2><p>${meta[2]}</p></div><span class="heading-chip">✦ YELLOW TEAM</span></div>`:"";
+  const formDraft=renderedTab===tab?captureFormDraft($("#app")):null;
   $("#app").innerHTML=errBanner+pageHead+f();
+  restoreFormDraft($("#app"),formDraft);
+  renderedTab=tab;
   refreshSubList();
   if(tab=="qr"&&m&&full(m.id)&&window.QRCode)new QRCode($("#qrbox"),{text:m.id,width:200,height:200});
 }
@@ -985,6 +1025,8 @@ function copyYellowSong(index,button){
 }
 
 function auth(banner=""){
+  // เก็บค่าที่กำลังกรอกไว้ หากเป็นฟอร์มโหมดเดิมที่ถูกวาดใหม่จาก Firestore snapshot
+  const formDraft=renderedAuthMode===authMode?captureFormDraft($("#app")):null;
   const firstPlaceholder=authMode=="reg"?"ชื่อ (เช่น เด็กชายสมชาย หรือ นายสมชาย)":"ชื่อ";
   const title={login:"เข้าสู่ระบบ",reg:"สมัครสมาชิก",admin:"เข้าสู่ระบบแอดมิน"}[authMode];
   const action={login:"login()",reg:"reg()",admin:"adminLogin()"}[authMode];
@@ -1008,6 +1050,8 @@ function auth(banner=""){
       ${authMode!="login"?`<button class="g" onclick="authMode='login';msg='';draw()">← กลับหน้าเข้าสู่ระบบ</button>`:`<button class="g" onclick="authMode='reg';msg='';draw()">ยังไม่มีบัญชี? สมัครสมาชิก</button><button class="g" onclick="authMode='admin';msg='';draw()">🔧 เข้าสู่ระบบแอดมิน</button>`}
     </section>
   </div>`;
+  restoreFormDraft($("#app"),formDraft);
+  renderedAuthMode=authMode;
 }
 async function reg(){
   const f=$("#f").value.trim(),l=$("#l").value.trim(),g=$("#g").value.trim(),p=$("#p").value;
