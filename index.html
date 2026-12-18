@@ -547,7 +547,19 @@ const e=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt
 const S={members:[],payments:{},att:{},matches:[],ann:[],claims:{},cfg:{fee:100,meals:"ข้าวเช้า,ข้าวเที่ยง",bgm:"musickj.mp3"}};
 let db=null,me=null,isAdmin=false,adm=false,tab="home",authMode="login",msg="",day=new Date().toISOString().slice(0,10),scanMsg="",stream=null,scanTimer=null,dbErr="";
 let q="",vq="",pq="",rosterQ="";
-let claimsLoaded=false, knownMyClaims=new Set();
+let claimsLoaded=false, claimsSnapshotLoaded=false, knownMyClaims=new Set();
+
+// เก็บรายการรับอาหารที่มีอยู่แล้วเป็นฐาน เพื่อแจ้งเตือนเฉพาะรายการใหม่หลังนักเรียนเข้าสู่ระบบ
+function prepareMealNotifications(){
+  if(!me){claimsLoaded=false;knownMyClaims=new Set();return;}
+  if(claimsSnapshotLoaded){
+    knownMyClaims=new Set(Object.keys(S.claims||{}).filter(id=>id.endsWith("_"+me)));
+    claimsLoaded=true;
+  }else{
+    knownMyClaims=new Set();
+    claimsLoaded=false;
+  }
+}
 let annLoaded=false, knownAnnIds=new Set();
 let editingMatchId=null, addingBulk=false;
 
@@ -580,12 +592,14 @@ function showPopupBox({icon,title,detail,tone="ok-box",beep=true}){
   if(beep)playBeep(tone==="ok-box"?880:440);
 }
 
-function showMealAlert(mealName, ts){
+function showMealAlert(mealName, ts, member){
+  // ใช้หน้าต่างแจ้งเตือนรูปแบบเดียวกับที่แสดงบนเครื่องแอดมินตอนสแกนสำเร็จ
   const timeStr=ts?new Date(ts).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"}):"";
+  const memberName=member?`${e(member.first||"")} ${e(member.last||"")}`.trim():"คุณ";
   showPopupBox({
-    icon:"🍚",
+    icon:"✅",
     title:"ได้รับข้าวแล้ว!",
-    detail:`คุณได้รับสิทธิ์ <b>${e(mealName)}</b> เรียบร้อยแล้ว${timeStr?`<br><span class="mu">เวลา ${timeStr} น.</span>`:""}`,
+    detail:`<b>${memberName}</b><br>ได้รับ<b>${e(mealName)}</b>${timeStr?`<br><span class="mu">เวลา ${timeStr} น.</span>`:""}`,
     tone:"ok-box",
     beep:true
   });
@@ -731,23 +745,31 @@ function init(){
   sub("attendance",d=>{S.att={};d.forEach(x=>S.att[x.id]=1)});
   sub("claims",d=>{
     const next={};
-    const nowMy=[];
-    d.forEach(x=>{
-      const data=x.data();
-      next[x.id]=data;
-      if(me&&x.id.endsWith("_"+me)){
-        nowMy.push({id:x.id,meal:data.meal||x.id.slice(0,-(me.length+1)),ts:data.ts});
-      }
-    });
+    d.forEach(x=>{next[x.id]=x.data()});
     S.claims=next;
-    if(me){
-      if(claimsLoaded){
-        const added=nowMy.find(item=>!knownMyClaims.has(item.id));
-        if(added)showMealAlert(added.meal,added.ts);
-      }
+    claimsSnapshotLoaded=true;
+
+    if(!me){
+      claimsLoaded=false;
+      knownMyClaims=new Set();
+      return;
+    }
+
+    const nowMy=Object.keys(next)
+      .filter(id=>id.endsWith("_"+me))
+      .map(id=>({id,meal:next[id].meal||id.slice(0,-(me.length+1)),ts:next[id].ts}));
+
+    // Snapshot แรกเป็นการตั้งต้น ไม่ใช่การรับอาหารครั้งใหม่
+    if(!claimsLoaded){
       knownMyClaims=new Set(nowMy.map(item=>item.id));
       claimsLoaded=true;
+      return;
     }
+
+    // เมื่อแอดมินสแกนรับอาหาร จะมีเอกสารใหม่ของนักเรียนคนนี้ใน Firestore
+    const added=nowMy.filter(item=>!knownMyClaims.has(item.id));
+    knownMyClaims=new Set(nowMy.map(item=>item.id));
+    added.forEach(item=>showMealAlert(item.meal,item.ts,S.members.find(m=>String(m.id)===String(me))));
   });
   sub("matches",d=>S.matches=d.map(x=>({id:x.id,...x.data()})).sort((a,b)=>(a.time||"").localeCompare(b.time||"")));
   sub("announcements",d=>{
@@ -868,7 +890,7 @@ function auth(banner=""){
       ${authMode=="reg"?'<label for="g">ชั้น / ห้อง</label><input id="g" placeholder="เช่น ม.5/2">':""}
       <label for="p">รหัสผ่าน</label>
       <input id="p" type="password" placeholder="${authMode=="reg"?"ตั้งรหัสผ่านอย่างน้อย 4 ตัว":"กรอกรหัสผ่าน"}" autocomplete="${authMode=="reg"?"new-password":"current-password"}">
-      ${authMode=="reg"?'<p class="mu">❗: ตั้งรหัสผ่านที่จำได้ และไม่ควรบอกรหัสผ่านให้ผู้อื่น</p>':""}
+      ${authMode=="reg"?'<p class="mu">ตั้งรหัสผ่านที่จำได้ และไม่ควรบอกรหัสผ่านให้ผู้อื่น</p>':""}
       <div class="no" role="alert">${e(msg)}</div>
       <button onclick="${action}">${label}</button>
       ${authMode!="login"?`<button class="g" onclick="authMode='login';msg='';draw()">← กลับหน้าเข้าสู่ระบบ</button>`:`<button class="g" onclick="authMode='reg';msg='';draw()">ยังไม่มีบัญชี? สมัครสมาชิก</button><button class="g" onclick="authMode='admin';msg='';draw()">🔧 เข้าสู่ระบบแอดมิน</button>`}
@@ -885,13 +907,13 @@ async function reg(){
     if(o.pass){msg="มีชื่อนี้สมัครแล้ว";return auth()}
     await db.doc("members/"+id).set({...o,first:f,last:l,grade:g||o.grade||"",pass:await sha(id+p),ts:Date.now()});
   }catch(err){msg="บันทึกไม่ได้ ("+err.code+")";return auth()}
-  me=id;save("yid",id);claimsLoaded=false;knownMyClaims=new Set();msg="";draw();
+  me=id;save("yid",id);prepareMealNotifications();msg="";draw();
 }
 
 async function login(){
   const id=await mid($("#f").value,$("#l").value),m=S.members.find(x=>x.id==id);
   if(!m||m.pass!=await sha(id+$("#p").value)){msg="ชื่อหรือรหัสผ่านไม่ถูกต้อง";return auth()}
-  me=id;save("yid",id);claimsLoaded=false;knownMyClaims=new Set();msg="";draw();
+  me=id;save("yid",id);prepareMealNotifications();msg="";draw();
 }
 
 function logout(){me=null;isAdmin=false;adm=false;authMode="login";claimsLoaded=false;knownMyClaims=new Set();save("yid","");save("yadm","");draw()}
