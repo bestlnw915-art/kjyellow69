@@ -417,6 +417,17 @@ body{background-color:var(--shell)}
 #who:empty{display:none}
 #who:not(:empty){padding-left:12px;border-left:1px solid rgba(255,255,255,.1)}
 #who .g{background:#1c2024;color:#e8e3d2}
+.header-clock{
+  display:flex;align-items:center;gap:13px;padding:8px 13px;
+  border:1px solid rgba(250,204,21,.22);border-radius:13px;
+  background:linear-gradient(135deg,rgba(250,204,21,.075),rgba(255,255,255,.025));
+  box-shadow:inset 0 1px rgba(255,255,255,.035);white-space:nowrap;
+}
+.header-clock-part{display:flex;flex-direction:column;gap:2px;min-width:0}
+.header-clock-label{font-size:.56rem;font-weight:700;letter-spacing:.16em;color:#bba64e;line-height:1.2}
+.header-clock-part strong{font:600 .8rem/1.35 "Prompt",sans-serif;color:#f3edcf}
+.header-clock-part .header-clock-time{font:700 1.05rem/1.2 "Mitr",sans-serif;color:#ffe66d;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.header-clock-divider{width:1px;height:31px;background:rgba(250,204,21,.22)}
 .page-shell{max-width:1440px;margin:0 auto;padding:26px 30px 50px;display:grid;grid-template-columns:236px minmax(0,1fr);gap:26px;align-items:start}
 .sidebar{position:sticky;top:22px;min-width:0;min-height:calc(100vh - 134px);padding:18px 13px 14px;border:1px solid rgba(255,255,255,.07);border-radius:20px;background:linear-gradient(165deg,rgba(24,27,31,.97),rgba(15,17,20,.97));box-shadow:0 16px 42px rgba(0,0,0,.25);display:flex;flex-direction:column}
 .sidebar-top{padding:3px 10px 15px;border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:10px}
@@ -496,7 +507,7 @@ body.logged-out .page-shell{grid-template-columns:minmax(0,1fr);max-width:1100px
 body.logged-out #app{max-width:900px}
 @media(max-width:900px){.page-shell{grid-template-columns:1fr;gap:15px;padding:15px 18px 35px}.sidebar{position:sticky;top:0;z-index:40;min-height:0;padding:8px;border-radius:14px;background:rgba(15,17,20,.94);backdrop-filter:blur(18px)}.sidebar-top,.sidebar-bottom{display:none}#nav{flex-direction:row;overflow-x:auto;gap:6px;padding:0;scrollbar-width:none}#nav::-webkit-scrollbar{display:none}#nav button{width:auto;flex:none;white-space:nowrap;padding:9px 12px}#nav button:hover{transform:none}#nav button.on{box-shadow:inset 0 -2px #facc15}.page-shell{padding-top:12px}#app{max-width:none}}
 @media(max-width:900px){.nav-group-label{display:none}}
-@media(max-width:650px){body.logged-out .page-shell{padding-top:18px}.site-header{padding:0 14px}.header-inner{min-height:70px;align-items:flex-start;padding:11px 0;flex-direction:column;gap:9px}.brand-mark{width:40px;height:40px;border-radius:12px;font-size:1.35rem}.brand-copy h1{font-size:1rem}.brand-copy small{font-size:.57rem;letter-spacing:.08em}.header-tools{width:100%;justify-content:space-between;gap:8px}.bgm-bar{margin:0}#who{padding-left:8px;font-size:.78rem}#who:not(:empty){border-left:1px solid rgba(255,255,255,.1)}.page-shell{padding:10px 12px 28px}.home-hero{padding:22px 19px;min-height:195px;border-radius:18px}.home-hero-copy h2{font-size:1.55rem}.home-hero:before{right:-5%;font-size:10rem}.kpi-grid{gap:8px}.kpi-card{padding:12px 10px;gap:8px;flex-direction:column;align-items:flex-start}.kpi-icon{width:34px;height:34px;border-radius:10px;font-size:1rem}.kpi-card strong{font-size:1.3rem}.kpi-card small{font-size:.67rem}.home-columns{grid-template-columns:1fr}.content-panel{padding:16px}.page-heading{margin-bottom:14px}.auth-layout{grid-template-columns:1fr;margin:0;gap:12px}.auth-welcome{min-height:190px;padding:22px}.auth-welcome h2{font-size:1.55rem}.auth-bullets{grid-template-columns:1fr 1fr;font-size:.75rem}.auth-form{padding:20px 17px}#app>.card{padding:17px 15px}}
+@media(max-width:650px){body.logged-out .page-shell{padding-top:18px}.site-header{padding:0 14px}.header-inner{min-height:70px;align-items:flex-start;padding:11px 0;flex-direction:column;gap:9px}.brand-mark{width:40px;height:40px;border-radius:12px;font-size:1.35rem}.brand-copy h1{font-size:1rem}.brand-copy small{font-size:.57rem;letter-spacing:.08em}.header-tools{width:100%;justify-content:space-between;gap:8px}.header-clock{order:0;flex:1 1 100%;justify-content:space-between;padding:7px 10px}.header-clock-part strong{font-size:.75rem}.header-clock-part .header-clock-time{font-size:.98rem}.bgm-bar{margin:0}#who{padding-left:8px;font-size:.78rem}#who:not(:empty){border-left:1px solid rgba(255,255,255,.1)}.page-shell{padding:10px 12px 28px}.home-hero{padding:22px 19px;min-height:195px;border-radius:18px}.home-hero-copy h2{font-size:1.55rem}.home-hero:before{right:-5%;font-size:10rem}.kpi-grid{gap:8px}.kpi-card{padding:12px 10px;gap:8px;flex-direction:column;align-items:flex-start}.kpi-icon{width:34px;height:34px;border-radius:10px;font-size:1rem}.kpi-card strong{font-size:1.3rem}.kpi-card small{font-size:.67rem}.home-columns{grid-template-columns:1fr}.content-panel{padding:16px}.page-heading{margin-bottom:14px}.auth-layout{grid-template-columns:1fr;margin:0;gap:12px}.auth-welcome{min-height:190px;padding:22px}.auth-welcome h2{font-size:1.55rem}.auth-bullets{grid-template-columns:1fr 1fr;font-size:.75rem}.auth-form{padding:20px 17px}#app>.card{padding:17px 15px}}
 @media(max-width:390px){.kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.kpi-card{padding:10px 8px}.kpi-icon{display:none}.bgm-bar{gap:5px;padding:4px 7px}.bgm-bar input[type=range]{width:48px}}
 
 .songbook-intro{
@@ -544,6 +555,11 @@ body.logged-out #app{max-width:900px}
       <div class="brand-copy"><h1>คณะสีเหลือง</h1><small>โรงเรียนโคกเจริญวิทยา · SPORTS DAY 2026</small></div>
     </div>
     <div class="header-tools">
+      <div class="header-clock" aria-label="วันที่และเวลาปัจจุบัน">
+        <div class="header-clock-part"><span class="header-clock-label">DATE</span><strong id="headerDate">กำลังโหลดวันที่...</strong></div>
+        <span class="header-clock-divider"></span>
+        <div class="header-clock-part"><span class="header-clock-label">TIME · BANGKOK</span><strong id="headerTime" class="header-clock-time">--:--:--</strong></div>
+      </div>
       <div class="bgm-bar" id="bgmBox">
         <button class="sm" id="bgmBtn" onclick="toggleBgm()" title="เล่น/หยุดเพลง">▶️ เพลง</button>
         <span aria-hidden="true">🔊</span>
@@ -863,7 +879,28 @@ const W=(p,d,quiet=false)=>db.doc(p).set(d).catch(err=>{
   throw err;
 });
 
+let headerClockTimer=null;
+function updateHeaderClock(){
+  const dateEl=$("#headerDate"),timeEl=$("#headerTime");
+  if(!dateEl||!timeEl)return;
+  const now=new Date();
+  const dateText=new Intl.DateTimeFormat("th-TH",{
+    timeZone:"Asia/Bangkok",weekday:"long",day:"numeric",month:"long",year:"numeric"
+  }).format(now);
+  const timeText=new Intl.DateTimeFormat("th-TH",{
+    timeZone:"Asia/Bangkok",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"
+  }).format(now);
+  dateEl.textContent=dateText;
+  timeEl.textContent=timeText;
+}
+function startHeaderClock(){
+  updateHeaderClock();
+  if(headerClockTimer)clearInterval(headerClockTimer);
+  headerClockTimer=setInterval(updateHeaderClock,1000);
+}
+
 function init(){
+  startHeaderClock();
   try{
     if(!window.firebase){
       $("#app").innerHTML='<div class="card no">โหลด Firebase ไม่สำเร็จ กรุณารีเฟรชหน้าเว็บ</div>';
@@ -1324,6 +1361,18 @@ async function setAttStatus(id,status){
   await W(path,{status,ts:Date.now()});
 }
 
+function gradeSortParts(member){
+  const value=String(member?.grade||"").replace(/\s+/g,"");
+  const match=value.match(/ม\.?([1-6])(?:\/(\d+))?/i);
+  if(!match)return {level:99,room:999,index:0};
+  return {level:Number(match[1]),room:match[2]?Number(match[2]):0,index:0};
+}
+function sortMembersByGrade(list){
+  return list.map((member,index)=>({member,index,key:gradeSortParts(member)}))
+    .sort((a,b)=>a.key.level-b.key.level||a.key.room-b.key.room||a.index-b.index)
+    .map(item=>item.member);
+}
+
 function pay(){
   return`<div class="card"><h2>💰 การเงิน (ม.1–3: 50฿ • ม.4–5: 70฿ • ม.6: 100฿)</h2>
    <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(pq)}" oninput="pq=this.value;payList()" onkeyup="pq=this.value;payList()" id="qp">
@@ -1333,7 +1382,7 @@ function pay(){
 function payList(){
   const el=$("#plst");if(!el)return;
   const inp=$("#qp");if(inp)pq=inp.value;
-  const r=T().filter(m=>matchSearch(m,pq));
+  const r=sortMembersByGrade(T().filter(m=>matchSearch(m,pq)));
   if(!r.length){el.innerHTML=`<div class="mu" style="text-align:center;padding:12px">ไม่พบรายชื่อที่ค้นหา</div>`;}
   else if(adm){
     el.innerHTML=r.map((m,i)=>{
