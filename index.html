@@ -1432,7 +1432,7 @@ function auth(banner=""){
       <label for="p">รหัสผ่าน</label>
       <input id="p" type="password" placeholder="${authMode=="reg"?"ตั้งรหัสผ่านอย่างน้อย 4 ตัว":"กรอกรหัสผ่าน"}" autocomplete="${authMode=="reg"?"new-password":"current-password"}">
       ${authMode=="admin"&&typeof adminPending!=="undefined"&&adminPending?'<label for="pin">PIN 6 หลัก (ส่งไปอีเมลเจ้าของเว็บ)</label><input id="pin" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••"><button class="g" onclick="adminLogin()">ส่ง PIN ใหม่</button>':""}
-      ${authMode=="reg"?'<p class="mu">ตั้งรหัสผ่านที่จำได้ และไม่ควรบอกรหัสผ่านให้ผู้อื่น</p>':""}
+      ${authMode=="reg"?'<p class="mu">❗: ตั้งรหัสผ่านที่จำได้ และไม่ควรบอกรหัสผ่านให้ผู้อื่น</p>':""}
       <div class="no" role="alert">${e(msg)}</div>
       <button onclick="${action}">${label}</button>
       ${authMode!="login"?`<button class="g" onclick="authMode='login';msg='';draw()">← กลับหน้าเข้าสู่ระบบ</button>`:`<button class="g" onclick="authMode='reg';msg='';draw()">ยังไม่มีบัญชี? สมัครสมาชิก</button><button class="g" onclick="authMode='admin';msg='';draw()">🔧 เข้าสู่ระบบแอดมิน</button>`}
@@ -1584,7 +1584,7 @@ function att_view(){
 function viewList(){
   const el=$("#vlst");if(!el)return;
   const inp=$("#qv");if(inp)vq=inp.value;
-  const r=T().filter(m=>matchSearch(m,vq));
+  const r=sortMembersByGrade(T().filter(m=>matchSearch(m,vq)));
   if(!r.length){el.innerHTML=`<div class="mu" style="text-align:center;padding:12px">ไม่พบรายชื่อที่ค้นหา</div>`;return;}
   el.innerHTML=r.map(m=>{
     const s=attSummary(m.id);
