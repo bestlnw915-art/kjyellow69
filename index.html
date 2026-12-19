@@ -1849,8 +1849,10 @@ async function saveRosterMember(id){
   const surname=$("#editSurname_"+id)?.value.trim()||"";
   const grade=$("#editGrade_"+id)?.value.trim()||"";
   if(!given||!surname){alert("กรุณากรอกชื่อและนามสกุลให้ครบ");return;}
-  const first=prefix||given;
-  const last=prefix?`${given} ${surname}`:surname;
+  // เก็บคำนำหน้าติดกับชื่อ และแยกนามสกุลไว้ต่างหาก
+  // ตัวอย่าง: first="เด็กชายสมชาย", last="ใจดี"
+  const first=prefix?`${prefix}${given}`:given;
+  const last=surname;
   const {id:memberDocId,...data}=member;
   const saveBtn=$("#saveRoster_"+id);
   if(saveBtn){saveBtn.disabled=true;saveBtn.textContent="กำลังบันทึก...";}
