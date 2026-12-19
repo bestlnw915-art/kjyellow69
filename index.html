@@ -579,6 +579,7 @@ let db=null,me=null,isAdmin=false,adm=false,tab="home",authMode="login",msg="",d
 let q="",vq="",pq="",rosterQ="";
 const selectedRosterIds=new Set();
 let rosterReconcileBusy=false;
+let memberAliasSyncBusy=false;
 let claimsLoaded=false, claimsSnapshotLoaded=false, knownMyClaims=new Set();
 
 // เก็บรายการรับอาหารที่มีอยู่แล้วเป็นฐาน เพื่อแจ้งเตือนเฉพาะรายการใหม่หลังนักเรียนเข้าสู่ระบบ
@@ -889,6 +890,7 @@ function init(){
   );
   sub("members",d=>{
     S.members=d.map(x=>({id:x.id,...x.data()}));
+    if(me&&!S.members.some(m=>String(m.id)===String(me)))syncCurrentMemberAlias();
     if(isAdmin)reconcileDuplicateRosterRecords();
   });
   sub("payments",d=>{S.payments={};d.forEach(x=>S.payments[x.id]=x.data())});
@@ -992,6 +994,41 @@ function restoreFormDraft(root,draft){
     if(draft.selection&&typeof active.setSelectionRange==="function")
       try{active.setSelectionRange(draft.selection.start,draft.selection.end,draft.selection.direction);}catch(_){}
   }
+}
+
+// รหัสสมาชิกเก่าจะชี้ไปยังรหัสใหม่ผ่าน memberAliases เพื่อให้ QR/เซสชันเดิมยังใช้งานได้
+async function resolveMemberId(id){
+  const value=String(id||"").trim();
+  if(!value||!db)return value;
+  try{
+    // ตรวจ alias ก่อนเสมอ เผื่อช่วงย้ายข้อมูลยังมีเอกสาร ID เก่าค้างอยู่บางส่วน
+    const snap=await db.doc("memberAliases/"+value).get();
+    const next=snap.exists?String(snap.data()?.newId||""):"";
+    return next||value;
+  }catch(err){
+    console.warn("อ่านรหัสสมาชิกเดิมไม่สำเร็จ:",err);
+    return value;
+  }
+}
+async function syncCurrentMemberAlias(){
+  if(!me||!db||memberAliasSyncBusy||S.members.some(m=>String(m.id)===String(me)))return;
+  memberAliasSyncBusy=true;
+  const oldId=String(me);
+  try{
+    const nextId=await resolveMemberId(oldId);
+    if(nextId!==oldId&&S.members.some(m=>String(m.id)===nextId)){
+      me=nextId;
+      save("yid",nextId);
+      // ตั้งฐานประวัติรับอาหารใหม่ เพื่อไม่ให้การย้ายเอกสารทำให้เกิดแจ้งเตือนซ้ำ
+      try{
+        const snap=await db.collection("claims").get();
+        S.claims={};
+        snap.docs.forEach(doc=>S.claims[doc.id]=doc.data()||{});
+      }catch(_){}
+      prepareMealNotifications();
+      draw();
+    }
+  }finally{memberAliasSyncBusy=false;}
 }
 
 function refreshSubList(){
@@ -1137,12 +1174,18 @@ async function login(){
   try{
     // หากบัญชีผูกกับรายชื่อที่แอดมินเพิ่มไว้ จะค้นหาจากชื่อที่ normalize แล้วด้วย
     if(!member){
+      // รองรับการเข้าสู่ระบบด้วย ID เดิมที่ถูกย้ายไปเป็นรหัสสั้นแล้ว
+      const aliasId=await resolveMemberId(generatedId);
+      if(aliasId!==generatedId)member=S.members.find(x=>String(x.id)===aliasId);
+    }
+    if(!member){
       const matches=S.members.filter(x=>memberNameKey(x)===personNameKey(f,l));
       const registered=matches.filter(x=>!!x.pass);
       if(registered.length===1)member=registered[0];
       else if(registered.length>1){msg="พบชื่อบัญชีซ้ำหลายรายการ กรุณาติดต่อแอดมิน";return auth()}
     }
-    if(!member||member.pass!==await sha(member.id+p)){
+    const passwordIdentity=member?(member.authId||member.id):"";
+    if(!member||member.pass!==await sha(passwordIdentity+p)){
       msg="ชื่อหรือรหัสผ่านไม่ถูกต้อง";return auth();
     }
     me=member.id;save("yid",member.id);prepareMealNotifications();
@@ -1427,10 +1470,136 @@ async function createShortMemberId(reserved){
     const id=makeShortMemberCode();
     if(reserved.has(id)||S.members.some(m=>m.id===id))continue;
     // เช็กใน Firestore อีกชั้นเพื่อป้องกันรหัสชนกับข้อมูลเดิม
-    const existing=await db.doc("members/"+id).get();
-    if(!existing.exists){reserved.add(id);return id;}
+    const [existing,alias]=await Promise.all([
+      db.doc("members/"+id).get(),
+      db.doc("memberAliases/"+id).get()
+    ]);
+    if(!existing.exists&&!alias.exists){reserved.add(id);return id;}
   }
   throw new Error("สร้างรหัสสมาชิกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
+}
+
+function isShortMemberId(id){
+  return /^Y[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(String(id||""));
+}
+function latestRecord(a,b){
+  if(!a)return b||{};
+  if(!b)return a||{};
+  const time=x=>Number(x?.ts||x?.updatedAt||0);
+  return time(b)>time(a)?b:a;
+}
+async function commitMigrationOps(ops){
+  const size=400; // เผื่อจำนวน operation ต่อ batch ให้ต่ำกว่าขีดจำกัด Firestore
+  for(let i=0;i<ops.length;i+=size){
+    const batch=db.batch();
+    ops.slice(i,i+size).forEach(op=>{
+      if(op.type==="delete")batch.delete(op.ref);
+      else batch.set(op.ref,op.data);
+    });
+    await batch.commit();
+  }
+}
+async function migrateLegacyMemberIds(){
+  if(!adm)return alert("เฉพาะแอดมินเท่านั้นที่เปลี่ยนรหัสสมาชิกได้");
+  const button=$("#migrateMemberIdsBtn");
+  if(button){button.disabled=true;button.textContent="กำลังตรวจสอบข้อมูล...";}
+  try{
+    const [membersSnap,paymentsSnap,attendanceSnap,claimsSnap]=await Promise.all([
+      db.collection("members").get(),
+      db.collection("payments").get(),
+      db.collection("attendance").get(),
+      db.collection("claims").get()
+    ]);
+    const memberDocs=membersSnap.docs.map(doc=>({id:doc.id,data:doc.data()||{}}));
+    const legacy=memberDocs.filter(m=>!isShortMemberId(m.id));
+    if(!legacy.length){alert("รหัสสมาชิกทั้งหมดเป็นรหัสสั้นอยู่แล้ว ไม่จำเป็นต้องเปลี่ยน");return;}
+    if(!confirm(`พบสมาชิกที่ยังใช้รหัสเก่า ${legacy.length} คน\n\nระบบจะสร้างรหัสใหม่แบบ Yxxxxxxx และย้ายข้อมูลสมาชิก การเงิน เช็คชื่อ และประวัติรับข้าวให้ครบ\n\nรหัส QR เก่าจะยังใช้ได้ผ่านระบบเชื่อมรหัสเดิม\n\nแนะนำให้สำรองข้อมูล Firestore ก่อนดำเนินการ\n\nยืนยันการเปลี่ยนรหัสทั้งหมดหรือไม่?`))return;
+
+    const memberDataById=new Map(memberDocs.map(m=>[m.id,m.data]));
+    const reserved=new Set(memberDocs.map(m=>m.id));
+    const mapping={};
+    // อ่าน alias ที่อาจเกิดจากการย้ายครั้งก่อน เพื่อให้กดทำซ้ำหลังงานสะดุดได้
+    for(const item of legacy){
+      const aliasSnap=await db.doc("memberAliases/"+item.id).get();
+      const aliasTarget=aliasSnap.exists?String(aliasSnap.data()?.newId||""):"";
+      if(aliasTarget&&memberDataById.has(aliasTarget)&&isShortMemberId(aliasTarget)){
+        mapping[item.id]=aliasTarget;
+        reserved.add(aliasTarget);
+      }else{
+        mapping[item.id]=await createShortMemberId(reserved);
+      }
+    }
+
+    const setOps=[],deleteOps=[];
+    // สมาชิก: เก็บ authId เดิมไว้ เพื่อให้ค่า hash รหัสผ่านเดิมตรวจสอบได้โดยไม่ต้องรีเซ็ตรหัสผ่าน
+    for(const item of legacy){
+      const newId=mapping[item.id];
+      const existingNew=memberDataById.get(newId)||{};
+      const data={...item.data,...existingNew};
+      if(item.data.pass&&!item.data.authId)data.authId=item.id;
+      if(data.mergedInto&&mapping[data.mergedInto])data.mergedInto=mapping[data.mergedInto];
+      data.migratedFrom=item.id;
+      data.migratedAt=Date.now();
+      setOps.push({type:"set",ref:db.doc("members/"+newId),data});
+      setOps.push({type:"set",ref:db.doc("memberAliases/"+item.id),data:{newId,createdAt:Date.now(),source:"member-id-migration"}});
+    }
+
+    // ย้ายยอดชำระ
+    const paymentById=new Map(paymentsSnap.docs.map(doc=>[doc.id,doc.data()||{}]));
+    for(const [oldId,newId] of Object.entries(mapping)){
+      const oldData=paymentById.get(oldId);
+      if(oldData){
+        const target=paymentById.get(newId);
+        const data=target?latestRecord(oldData,target):oldData;
+        setOps.push({type:"set",ref:db.doc("payments/"+newId),data});
+        deleteOps.push({type:"delete",ref:db.doc("payments/"+oldId)});
+      }
+    }
+
+    // ย้ายประวัติเช็คชื่อ โดยคงวันที่และสถานะเดิมไว้
+    const attendanceDocs=attendanceSnap.docs.map(doc=>({id:doc.id,data:doc.data()||{}}));
+    for(const item of attendanceDocs){
+      const match=Object.entries(mapping).find(([oldId])=>item.id.endsWith("_"+oldId));
+      if(!match)continue;
+      const [oldId,newId]=match;
+      const prefix=item.id.slice(0,item.id.length-oldId.length);
+      const newKey=prefix+newId;
+      const target=attendanceDocs.find(x=>x.id===newKey)?.data;
+      setOps.push({type:"set",ref:db.doc("attendance/"+newKey),data:target?latestRecord(item.data,target):item.data});
+      deleteOps.push({type:"delete",ref:db.doc("attendance/"+item.id)});
+    }
+
+    // ย้ายประวัติรับอาหาร พร้อมคงวันเวลาและชื่อมื้อเดิม
+    const claimDocs=claimsSnap.docs.map(doc=>({id:doc.id,data:doc.data()||{}}));
+    for(const item of claimDocs){
+      const match=Object.entries(mapping).find(([oldId])=>item.id.endsWith("_"+oldId));
+      if(!match)continue;
+      const [oldId,newId]=match;
+      const prefix=item.id.slice(0,item.id.length-oldId.length);
+      const newKey=prefix+newId;
+      const target=claimDocs.find(x=>x.id===newKey)?.data;
+      setOps.push({type:"set",ref:db.doc("claims/"+newKey),data:target?latestRecord(item.data,target):item.data});
+      deleteOps.push({type:"delete",ref:db.doc("claims/"+item.id)});
+    }
+
+    // ลบเอกสารสมาชิกเป็นชุดสุดท้าย เพื่อให้กดทำต่อได้หากการย้ายเอกสารบางส่วนสะดุด
+    legacy.forEach(item=>deleteOps.push({type:"delete",ref:db.doc("members/"+item.id)}));
+
+    // เขียนข้อมูลปลายทางและ alias ให้ครบก่อน แล้วจึงค่อยลบเอกสารเดิม
+    if(button)button.textContent="กำลังย้ายข้อมูล...";
+    await commitMigrationOps(setOps);
+    if(button)button.textContent="กำลังเก็บกวาดรหัสเดิม...";
+    await commitMigrationOps(deleteOps);
+
+    if(me&&mapping[me]){me=mapping[me];save("yid",me);}
+    selectedRosterIds.clear();
+    alert(`เปลี่ยนรหัสสมาชิกสำเร็จ ${legacy.length} คน\nย้ายข้อมูลการเงิน เช็คชื่อ และประวัติรับข้าวที่พบแล้ว\n\nQR เดิมยังใช้ได้ผ่านรหัสเชื่อมโยง`);
+  }catch(err){
+    console.error("migrateLegacyMemberIds:",err);
+    alert("เปลี่ยนรหัสไม่สำเร็จ: "+(err.code||err.message)+"\n\nข้อมูลเดิมจะถูกเก็บไว้หากขั้นตอนการสร้างข้อมูลใหม่ไม่สำเร็จ กรุณาตรวจสอบสิทธิ์ Firestore และลองอีกครั้ง");
+  }finally{
+    if(button){button.disabled=false;button.textContent="🔄 เปลี่ยนรหัสเก่าทั้งหมดเป็นรหัสสั้น";}
+  }
 }
 
 async function addBulk(){
@@ -1485,7 +1654,12 @@ async function addBulk(){
 }
 
 function roster(){
-  return`<div class="card"><h2>➕ เพิ่มชื่อเข้าสีเหลือง</h2><p class="mu">พิมพ์ 1 คนต่อ 1 บรรทัด: ชื่อ นามสกุล ชั้น </p>
+  const oldIdCount=S.members.filter(m=>!isShortMemberId(m.id)).length;
+  return`<div class="card"><h2>🔄 เปลี่ยนรหัสสมาชิกเดิม</h2>
+   <p class="mu">พบรหัสเก่าที่ยังไม่ใช่รหัสสั้น ${oldIdCount} คน ระบบจะย้ายข้อมูลสมาชิก การเงิน เช็คชื่อ และประวัติรับข้าวให้ใช้รหัสสั้นทั้งหมด โดยเก็บรหัสเดิมไว้เชื่อม QR เก่าและรักษาการเข้าสู่ระบบ</p>
+   <button id="migrateMemberIdsBtn" onclick="migrateLegacyMemberIds()" ${oldIdCount?"":"disabled"}>🔄 เปลี่ยนรหัสเก่าทั้งหมดเป็นรหัสสั้น</button>
+  </div>
+  <div class="card"><h2>➕ เพิ่มชื่อเข้าสีเหลือง</h2><p class="mu">พิมพ์ 1 คนต่อ 1 บรรทัด: ชื่อ นามสกุล ชั้น </p>
    <textarea id="bulk" rows="5" placeholder="เช่น เด็กชายสมชาย ใจดี ม.1/1"></textarea>
    <button id="bulkBtn" onclick="addBulk()">เพิ่มเข้าสี</button></div>
    <div class="card"><h2 id="rosterTitle">👥 รายชื่อ (อยู่ในสี ${T().length}/${activeMembers().length})</h2>
@@ -1655,6 +1829,7 @@ function stopScan(){
 }
 async function claim(id){
   const r=$("#res");if(!id){scanMsg='<span class="no">❌ กรุณาสแกน QR หรือกรอกรหัส</span>';if(r)r.innerHTML=scanMsg;return;}
+  id=await resolveMemberId(id);
   const ms=meals();if(!ms.includes(meal))meal=ms[0]||"";
   if(!meal){scanMsg='<span class="no">❌ ยังไม่ได้ตั้งค่ามื้ออาหาร</span>';if(r)r.innerHTML=scanMsg;return;}
   if(claiming)return;claiming=true;
