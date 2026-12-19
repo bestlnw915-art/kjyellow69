@@ -1026,7 +1026,7 @@ function myRequests(){
   const mine=(S.requests||[]).filter(r=>String(r.memberId)===String(me));
   return `<div class="card request-form-card">
     <h2>✉️ ส่งคำร้องขอแก้ไขข้อมูล</h2>
-    <p class="mu">ส่งคำขอให้แอดมินตรวจสอบ ข้อมูลสมาชิกจะเปลี่ยนเมื่อแอดมินอนุมัติเท่านั้น</p>
+    <p class="mu">ส่งคำขอให้แอดมินตรวจสอบ แอดมินจะตรวจสอบคำร้องและแก้ไขข้อมูลให้ด้วยตนเอง</p>
     <label for="requestField">ข้อมูลที่ต้องการแก้ไข</label>
     <select id="requestField" onchange="updateRequestFieldHint()">
       <option value="first">คำนำหน้า / ชื่อ</option>
@@ -1099,11 +1099,11 @@ function adminRequestInbox(){
        <p><span class="mu">เหตุผล:</span> ${e(r.reason||"-")}</p>
       </div>
       ${r.status==="pending"?`<label for="${e(noteId)}">ข้อความตอบกลับ (ไม่บังคับ)</label><textarea id="${e(noteId)}" rows="2" maxlength="500" placeholder="แจ้งรายละเอียดให้นักเรียนทราบ"></textarea>
-       <div class="request-actions"><button onclick="reviewStudentRequest('${e(r.id)}','approved')">${r.field==="other"?"ปิดคำร้อง / ดำเนินการแล้ว":"อนุมัติและแก้ไขข้อมูล"}</button><button class="g" onclick="reviewStudentRequest('${e(r.id)}','rejected')">ปฏิเสธคำร้อง</button></div>`:
+       <div class="request-actions"><button onclick="reviewStudentRequest('${e(r.id)}','approved')">✓ ทำเครื่องหมายว่าดำเนินการแล้ว</button><button class="g" onclick="reviewStudentRequest('${e(r.id)}','rejected')">ปฏิเสธคำร้อง</button></div>`:
        `<div class="request-admin-note"><b>ผลการตรวจสอบ:</b> ${e(r.adminNote||"-")}</div>`}
     </article>`;
   };
-  return `<div class="card"><h2>📥 กล่องรับคำร้อง</h2><p class="mu">ตรวจสอบคำขอแก้ไขข้อมูลจากนักเรียน อนุมัติแล้วระบบจะอัปเดตข้อมูลสมาชิกให้อัตโนมัติ</p>
+  return `<div class="card"><h2>📥 กล่องรับคำร้อง</h2><p class="mu">ตรวจสอบคำขอจากนักเรียน จากนั้นแอดมินไปแก้ไขข้อมูลเองที่เมนูจัดการรายชื่อ แล้วกลับมากดทำเครื่องหมายว่าดำเนินการแล้ว</p>
     <div class="request-summary"><div><strong>${pending.length}</strong><span>รอตรวจสอบ</span></div><div><strong>${history.length}</strong><span>ดำเนินการแล้ว</span></div><div><strong>${list.length}</strong><span>คำร้องทั้งหมด</span></div></div>
   </div>
   <div class="card"><h2>🕒 คำร้องที่รอตรวจสอบ (${pending.length})</h2>${pending.length?pending.map(renderRequest).join(""):'<p class="mu">ไม่มีคำร้องใหม่</p>'}</div>
@@ -1112,24 +1112,38 @@ function adminRequestInbox(){
 async function reviewStudentRequest(requestId,action){
   if(!adm)return alert("เฉพาะแอดมินเท่านั้น");
   if(!["approved","rejected"].includes(action))return;
-  const request=(S.requests||[]).find(r=>r.id===requestId);
+
+  const request=(S.requests||[]).find(r=>String(r.id)===String(requestId));
   if(!request||request.status!=="pending")return alert("คำร้องนี้ถูกดำเนินการไปแล้ว หรือไม่พบคำร้อง");
+
   const note=$("#requestNote_"+requestId)?.value.trim()||"";
-  const actionText=action==="approved"?(request.field==="other"?"ยืนยันว่าดำเนินการตามคำร้องแล้ว":"อนุมัติและแก้ไขข้อมูลสมาชิก") : "ปฏิเสธคำร้อง";
-  if(!confirm(`ยืนยัน${actionText}ของ ${request.memberName||"นักเรียน"}?`))return;
+  const isDone=action==="approved";
+  const actionText=isDone
+    ?"ทำเครื่องหมายว่าดำเนินการแล้ว (ระบบจะไม่แก้ไขข้อมูลนักเรียนให้อัตโนมัติ)"
+    :"ปฏิเสธคำร้อง";
+
+  if(isDone){
+    const ok=confirm(
+      `ก่อนปิดคำร้อง กรุณาแก้ไขข้อมูลนักเรียนด้วยตนเองที่เมนู “จัดการรายชื่อ” ก่อน\\n\\nยืนยันทำเครื่องหมายว่าดำเนินการแล้วหรือไม่?`
+    );
+    if(!ok)return;
+  }else if(!confirm(`ยืนยัน${actionText}ของ ${request.memberName||"นักเรียน"}?`)){
+    return;
+  }
+
   try{
-    const batch=db.batch();
-    const requestRef=db.collection("studentRequests").doc(requestId);
-    if(action==="approved"&&["first","last","grade"].includes(request.field)){
-      const value=String(request.requestedValue||"").trim();
-      if(!value)return alert("คำร้องไม่มีข้อมูลใหม่");
-      const member=S.members.find(m=>String(m.id)===String(request.memberId));
-      if(!member)return alert("ไม่พบข้อมูลสมาชิกเดิม กรุณาตรวจสอบรายชื่อก่อนอนุมัติ");
-      batch.update(db.collection("members").doc(String(request.memberId)),{[request.field]:value,updatedAt:Date.now()});
-    }
-    batch.update(requestRef,{status:action,adminNote:note||(action==="approved"?"ดำเนินการเรียบร้อยแล้ว":"กรุณาติดต่อแอดมินเพื่อสอบถามรายละเอียด"),reviewedAt:Date.now(),reviewedBy:"admin"});
-    await batch.commit();
-    alert(action==="approved"?"อนุมัติคำร้องเรียบร้อยแล้ว":"ปฏิเสธคำร้องเรียบร้อยแล้ว");
+    // อัปเดตเฉพาะเอกสารคำร้อง ไม่แตะต้องเอกสาร members
+    await db.collection("studentRequests").doc(String(requestId)).update({
+      status:action,
+      adminNote:note||(isDone
+        ?"แอดมินตรวจสอบและดำเนินการแก้ไขข้อมูลด้วยตนเองแล้ว"
+        :"กรุณาติดต่อแอดมินเพื่อสอบถามรายละเอียด"),
+      reviewedAt:Date.now(),
+      reviewedBy:"admin"
+    });
+    alert(isDone
+      ?"บันทึกสถานะดำเนินการแล้วเรียบร้อย (ไม่มีการแก้ไขข้อมูลสมาชิกอัตโนมัติ)"
+      :"ปฏิเสธคำร้องเรียบร้อยแล้ว");
   }catch(err){
     alert("บันทึกผลคำร้องไม่สำเร็จ ("+(err.code||err.message)+")");
   }
