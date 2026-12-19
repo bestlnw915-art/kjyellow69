@@ -1162,10 +1162,14 @@ function nav(){
     ["scan","▣","สแกนรับข้าว"],
     ["adm_a","✎","จัดการประกาศ"],
     ["req_inbox","📥","รับคำร้อง"],
-    ["pay","฿","การเงิน"],
+    ["pay_edit","฿","แก้ไขการเงิน"],
     ["set","⚙","ตั้งค่าระบบ"]
   ];
-  const render=(items)=>items.map(([k,ic,v])=>`<button class="${tab==k?"on":"g"}" onclick="tab='${k}';draw()"><span aria-hidden="true">${ic}</span><span>${v}</span></button>`).join("");
+  // เมนูสมาชิกและเมนูแอดมินใช้ tab แยกกัน จึงเลือกไฮไลต์ได้อิสระ
+  const render=(items)=>items.map(([k,ic,v])=>{
+    const active=tab===k;
+    return `<button class="${active?"on":"g"}" onclick="tab='${k}';draw()"><span aria-hidden="true">${ic}</span><span>${v}</span></button>`;
+  }).join("");
   let html=`<div class="nav-group-label">เมนูสมาชิก</div>${render(publicTabs)}`;
   if(adm)html+=`<div class="nav-group-label">จัดการระบบ</div>${render(adminTabs)}`;
   $("#nav").innerHTML=html;
@@ -1242,7 +1246,7 @@ async function syncCurrentMemberAlias(){
 }
 
 function refreshSubList(){
-  if(tab=="pay")payList();
+  if(tab=="pay"||tab=="pay_edit")payList();
   if(tab=="checkin")renderCheckinRows();
   if(tab=="att_view")viewList();
   if(tab=="roster")renderRosterList();
@@ -1260,8 +1264,8 @@ function draw(){
   document.body.classList.remove("logged-out");
   document.body.classList.toggle("admin-view",!!adm);
   if(tab!="scan")stopScan();
-  const f={home,songs:songbook,matches,att_view,qr,my_requests:myRequests,req_inbox:adminRequestInbox,roster,checkin,pay,adm_m,scan,adm_a,set}[tab]||home;
-  const pageMeta={songs:["CHEER SONGBOOK","บทเพลงคณะสีเหลือง","รวมเพลงเชียร์ เพลงสแตน และเพลงประกอบการแสดง"],matches:["COMPETITIONS","ตารางการแข่งขัน","ติดตามคู่แข่งขัน ประเภทกีฬา และผลคะแนน"],att_view:["ATTENDANCE","สถิติการมา","ตรวจสอบสถิติการเข้าร่วมของสมาชิกคณะสี"],qr:["MEAL PASS","QR รับอาหาร","สิทธิ์รับอาหารสำหรับสมาชิกที่ชำระเงินครบแล้ว"],roster:["MEMBER MANAGEMENT","จัดการรายชื่อสมาชิก","เพิ่ม ค้นหา และจัดการรายชื่อสมาชิกคณะสี"],checkin:["ATTENDANCE CHECK","ระบบเช็คชื่อ","บันทึกการเข้าร่วมกิจกรรมของสมาชิกในแต่ละวัน"],pay:["PAYMENT","ระบบการเงิน","ตรวจสอบยอดชำระและสถานะค่าใช้จ่ายของสมาชิก"],adm_m:["MATCH MANAGEMENT","จัดการแข่งขัน","เพิ่มรายการแข่งขันและอัปเดตคะแนน"],scan:["MEAL SCANNER","สแกนรับอาหาร","ตรวจสอบสิทธิ์ด้วย QR Code ก่อนรับอาหาร"],adm_a:["ANNOUNCEMENTS","จัดการประกาศ","เผยแพร่ข่าวสารและแจ้งข้อมูลให้สมาชิกทราบ"],set:["SYSTEM SETTINGS","ตั้งค่าระบบ","กำหนดมื้ออาหาร ค่าบำรุง และเพลงพื้นหลัง"],my_requests:["MY REQUESTS","คำร้องของฉัน","ส่งคำขอแก้ไขข้อมูลและติดตามผลการตรวจสอบ"],req_inbox:["REQUEST INBOX","กล่องรับคำร้อง","ตรวจสอบ อนุมัติ หรือปฏิเสธคำร้องจากนักเรียน"]};
+  const f={home,songs:songbook,matches,att_view,qr,my_requests:myRequests,req_inbox:adminRequestInbox,roster,checkin,pay,pay_edit:payEdit,adm_m,scan,adm_a,set}[tab]||home;
+  const pageMeta={songs:["CHEER SONGBOOK","บทเพลงคณะสีเหลือง","รวมเพลงเชียร์ เพลงสแตน และเพลงประกอบการแสดง"],matches:["COMPETITIONS","ตารางการแข่งขัน","ติดตามคู่แข่งขัน ประเภทกีฬา และผลคะแนน"],att_view:["ATTENDANCE","สถิติการมา","ตรวจสอบสถิติการเข้าร่วมของสมาชิกคณะสี"],qr:["MEAL PASS","QR รับอาหาร","สิทธิ์รับอาหารสำหรับสมาชิกที่ชำระเงินครบแล้ว"],roster:["MEMBER MANAGEMENT","จัดการรายชื่อสมาชิก","เพิ่ม ค้นหา และจัดการรายชื่อสมาชิกคณะสี"],checkin:["ATTENDANCE CHECK","ระบบเช็คชื่อ","บันทึกการเข้าร่วมกิจกรรมของสมาชิกในแต่ละวัน"],pay:["PAYMENT","การเงิน","ตรวจสอบยอดชำระและสถานะค่าใช้จ่ายของสมาชิก"],pay_edit:["PAYMENT MANAGEMENT","แก้ไขการเงิน","จัดการยอดชำระและปรับสถานะการเงินของสมาชิก"],adm_m:["MATCH MANAGEMENT","จัดการแข่งขัน","เพิ่มรายการแข่งขันและอัปเดตคะแนน"],scan:["MEAL SCANNER","สแกนรับอาหาร","ตรวจสอบสิทธิ์ด้วย QR Code ก่อนรับอาหาร"],adm_a:["ANNOUNCEMENTS","จัดการประกาศ","เผยแพร่ข่าวสารและแจ้งข้อมูลให้สมาชิกทราบ"],set:["SYSTEM SETTINGS","ตั้งค่าระบบ","กำหนดมื้ออาหาร ค่าบำรุง และเพลงพื้นหลัง"],my_requests:["MY REQUESTS","คำร้องของฉัน","ส่งคำขอแก้ไขข้อมูลและติดตามผลการตรวจสอบ"],req_inbox:["REQUEST INBOX","กล่องรับคำร้อง","ตรวจสอบ อนุมัติ หรือปฏิเสธคำร้องจากนักเรียน"]};
   const a=document.activeElement;
   if(a&&["INPUT","TEXTAREA","SELECT"].includes(a.tagName)&&$("#app").contains(a)){
     if(["qp","qs","qv","qrq"].includes(a.id)){refreshSubList();return}
@@ -1552,12 +1556,19 @@ function pay(){
    <div id="plst" style="display:grid;gap:10px;margin-top:8px"></div>
    <p class="mu" id="psum" style="margin-top:12px"></p></div>`+(setTimeout(payList,0),"");
 }
+function payEdit(){
+  if(!adm)return '<div class="card no">ไม่มีสิทธิ์เข้าถึงหน้านี้</div>';
+  return`<div class="card"><h2>✏️ แก้ไขการเงิน (ม.1–3: 50฿ • ม.4–5: 70฿ • ม.6: 100฿)</h2>
+   <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(pq)}" oninput="pq=this.value;payList()" onkeyup="pq=this.value;payList()" id="qp">
+   <div id="plst" style="display:grid;gap:10px;margin-top:8px"></div>
+   <p class="mu" id="psum" style="margin-top:12px"></p></div>`+(setTimeout(payList,0),"");
+}
 function payList(){
   const el=$("#plst");if(!el)return;
   const inp=$("#qp");if(inp)pq=inp.value;
   const r=sortMembersByGrade(T().filter(m=>matchSearch(m,pq)));
   if(!r.length){el.innerHTML=`<div class="mu" style="text-align:center;padding:12px">ไม่พบรายชื่อที่ค้นหา</div>`;}
-  else if(adm){
+  else if(tab==="pay_edit"&&adm){
     el.innerHTML=r.map((m,i)=>{
       const need=getFee(m),p=paid(m.id),ok=p>=need;
       return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04)">
