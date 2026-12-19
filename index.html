@@ -575,6 +575,24 @@ body.logged-out #app{max-width:900px}
 @media(max-width:560px){.request-summary{gap:6px}.request-summary>div{padding:9px}.request-summary span{font-size:.69rem}.request-arrow{display:none}}
 </style>
 
+
+<style id="admin-request-alert-style">
+.nav-request-count{
+  display:inline-grid;place-items:center;margin-left:auto;min-width:22px;height:22px;
+  padding:0 6px;border-radius:999px;background:#fb7185;color:#fff;
+  font:700 .72rem/1 "Prompt",sans-serif;box-shadow:0 2px 9px rgba(251,113,133,.25)
+}
+.admin-request-alert{
+  z-index:1002;border-color:#facc15;
+  box-shadow:0 18px 48px rgba(0,0,0,.68),0 0 0 1px rgba(250,204,21,.12)
+}
+.admin-request-alert-icon{font-size:1.8rem;line-height:1.1}
+.admin-request-alert-item{display:flex;gap:7px;flex-wrap:wrap;align-items:baseline;margin:4px 0}
+.admin-request-alert-item b{color:#fff0ae}
+.admin-request-alert-item span{font-size:.82rem;color:#d2c9a7}
+.admin-request-alert-more{margin-top:5px;color:#ffe66d;font-size:.82rem}
+</style>
+
 </head><body>
 <audio id="bgm" loop preload="metadata"></audio>
 <header class="site-header">
@@ -641,6 +659,9 @@ function prepareMealNotifications(){
 let annLoaded=false, knownAnnIds=new Set();
 let editingMatchId=null, editingRosterId=null, addingBulk=false;
 let renderedAuthMode=null, renderedTab=null, requestsUnsubscribe=null;
+// เก็บรหัสคำร้องที่เห็นแล้ว เพื่อแจ้งเตือนเฉพาะคำร้องใหม่ในฝั่งแอดมิน
+let adminRequestSnapshotReady=false;
+const knownAdminRequestIds=new Set();
 
 function playBeep(freq=880){
   if(navigator.vibrate)navigator.vibrate([120,60,120]);
@@ -936,8 +957,25 @@ function watchStudentRequests(){
   let query=db.collection("studentRequests");
   if(!isAdmin)query=query.where("memberId","==",String(me));
   requestsUnsubscribe=query.onSnapshot(snapshot=>{
-    S.requests=snapshot.docs.map(doc=>({id:doc.id,...(doc.data()||{})}))
+    const incoming=snapshot.docs.map(doc=>({id:doc.id,...(doc.data()||{})}))
       .sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+
+    // Snapshot แรกของแอดมินใช้ตั้งต้น ไม่แจ้งเตือนคำร้องเก่าที่มีอยู่แล้ว
+    if(isAdmin){
+      if(!adminRequestSnapshotReady){
+        incoming.forEach(r=>knownAdminRequestIds.add(String(r.id)));
+        adminRequestSnapshotReady=true;
+      }else{
+        const newlySubmitted=incoming.filter(r=>
+          !knownAdminRequestIds.has(String(r.id)) && r.status==="pending"
+        );
+        incoming.forEach(r=>knownAdminRequestIds.add(String(r.id)));
+        if(newlySubmitted.length)showAdminRequestAlert(newlySubmitted);
+      }
+    }
+
+    S.requests=incoming;
+    if(adm)nav(); // อัปเดตจำนวนคำร้องรอตรวจสอบที่เมนูแอดมิน
     if(["my_requests","req_inbox"].includes(tab))draw();
   },err=>{
     console.error("โหลดคำร้องไม่สำเร็จ:",err);
@@ -953,6 +991,34 @@ function requestStatus(status){
   if(status==="approved")return '<span class="request-status approved">ดำเนินการแล้ว</span>';
   if(status==="rejected")return '<span class="request-status rejected">ปฏิเสธคำร้อง</span>';
   return '<span class="request-status pending">รอตรวจสอบ</span>';
+}
+
+function showAdminRequestAlert(requests){
+  if(!isAdmin||!Array.isArray(requests)||!requests.length)return;
+  const old=$("#adminRequestAlert");if(old)old.remove();
+
+  const preview=requests.slice(0,3).map(r=>{
+    const member=S.members.find(m=>String(m.id)===String(r.memberId));
+    const name=member?`${member.first||""} ${member.last||""}`.trim():(r.memberName||"นักเรียน");
+    return `<div class="admin-request-alert-item"><b>${e(name)}</b><span>${e(r.fieldLabel||"คำร้องแก้ไขข้อมูล")} · ${requestDate(r.createdAt)}</span></div>`;
+  }).join("");
+  const more=requests.length>3?`<div class="admin-request-alert-more">และอีก ${requests.length-3} คำร้อง</div>`:"";
+
+  const div=document.createElement("div");
+  div.id="adminRequestAlert";
+  div.className="ann-banner admin-request-alert";
+  div.setAttribute("role","alert");
+  div.innerHTML=`<div class="admin-request-alert-icon">📨</div>
+    <div class="ann-banner-body">
+      <div class="ann-banner-title">มีคำร้องใหม่จากนักเรียน ${requests.length} รายการ</div>
+      <div class="ann-banner-text">${preview}${more}</div>
+      <div class="ann-banner-actions">
+        <button class="sm" onclick="document.getElementById('adminRequestAlert')?.remove();tab='req_inbox';draw()">เปิดกล่องรับคำร้อง</button>
+        <button class="sm g" onclick="document.getElementById('adminRequestAlert')?.remove()">ปิด</button>
+      </div>
+    </div>`;
+  document.body.appendChild(div);
+  playBeep(740);
 }
 function myRequests(){
   const member=S.members.find(x=>String(x.id)===String(me));
@@ -1166,9 +1232,12 @@ function nav(){
     ["set","⚙","ตั้งค่าระบบ"]
   ];
   // เมนูสมาชิกและเมนูแอดมินใช้ tab แยกกัน จึงเลือกไฮไลต์ได้อิสระ
+  const pendingRequestCount=(S.requests||[]).filter(r=>r.status==="pending").length;
   const render=(items)=>items.map(([k,ic,v])=>{
     const active=tab===k;
-    return `<button class="${active?"on":"g"}" onclick="tab='${k}';draw()"><span aria-hidden="true">${ic}</span><span>${v}</span></button>`;
+    const count=k==="req_inbox"?pendingRequestCount:0;
+    const countBadge=count?`<span class="nav-request-count">${count>99?"99+":count}</span>`:"";
+    return `<button class="${active?"on":"g"}" onclick="tab='${k}';draw()"><span aria-hidden="true">${ic}</span><span>${v}</span>${countBadge}</button>`;
   }).join("");
   let html=`<div class="nav-group-label">เมนูสมาชิก</div>${render(publicTabs)}`;
   if(adm)html+=`<div class="nav-group-label">จัดการระบบ</div>${render(adminTabs)}`;
@@ -1410,7 +1479,7 @@ async function login(){
 }
 function logout(){adminPending=null;me=null;isAdmin=false;adm=false;authMode="login";claimsLoaded=false;knownMyClaims=new Set();watchStudentRequests();save("yid","");save("yadm","");draw()}
 const ADM="ed9b514ec5b502e5fbe7f183b19f25074363eb186fef2d356733d44614ec79dd";
-const EMAILJS={service:"service_qtiew69",template:"template_zesk8hm",key:"Fz178Pyf9-_VaieD8"}; 
+const EMAILJS={service:"YOUR_SERVICE_ID",template:"YOUR_TEMPLATE_ID",key:"YOUR_PUBLIC_KEY"}; // ใส่ค่าจาก emailjs.com (ดูวิธีตั้งค่าในไฟล์คำอธิบาย)
 let adminPending=null,adminLastSend=0;
 async function adminLogin(){
   if(adminPending&&Date.now()-adminLastSend<60000){msg="ส่ง PIN ใหม่ได้ทุก 60 วินาที";return auth()}
