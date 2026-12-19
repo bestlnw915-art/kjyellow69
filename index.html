@@ -546,6 +546,35 @@ body.logged-out #app{max-width:900px}
 @media(max-width:480px){.pay-number{flex-basis:30px;height:30px;border-radius:9px;font-size:.82rem}}
 </style>
 
+
+<style id="student-request-system-style">
+.request-form-card label,.admin-request-item label{display:block;font-weight:600;margin:10px 0 4px;color:var(--tx)}
+.request-item{border:1px solid var(--bd);border-radius:14px;padding:14px;margin:10px 0;background:rgba(250,204,21,.035)}
+.request-item-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.request-status{display:inline-flex;align-items:center;border-radius:999px;padding:4px 10px;font-size:.78rem;font-weight:700;white-space:nowrap}
+.request-status.pending{background:rgba(250,204,21,.13);color:#ffe66d;border:1px solid rgba(250,204,21,.35)}
+.request-status.approved{background:rgba(34,197,94,.13);color:#4ade80;border:1px solid rgba(34,197,94,.3)}
+.request-status.rejected{background:rgba(251,113,133,.13);color:#fb7185;border:1px solid rgba(251,113,133,.3)}
+.request-detail{line-height:1.7;margin-top:9px;overflow-wrap:anywhere}
+.request-meta{font-size:.78rem;color:var(--mu);margin-top:8px}
+.request-admin-note{margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(250,204,21,.07);border-left:3px solid var(--gold);font-size:.88rem;line-height:1.6;overflow-wrap:anywhere}
+.request-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:14px}
+.request-summary>div{padding:12px;border-radius:12px;border:1px solid var(--bd);background:rgba(250,204,21,.045);display:flex;flex-direction:column;gap:3px}
+.request-summary strong{font-family:"Mitr",sans-serif;font-size:1.45rem;color:#ffe66d}
+.request-summary span{font-size:.78rem;color:var(--mu)}
+.request-change{margin-top:12px;line-height:1.65}
+.request-values{display:flex;align-items:center;gap:10px;margin:9px 0;flex-wrap:wrap}
+.request-values>div:not(.request-arrow){flex:1 1 130px;min-width:0;padding:9px 11px;border:1px solid var(--bd);border-radius:10px;background:rgba(0,0,0,.15)}
+.request-values small,.request-values strong{display:block;overflow-wrap:anywhere}
+.request-values small{font-size:.72rem;color:var(--mu);margin-bottom:3px}
+.request-values strong{color:#fff0ae}
+.request-arrow{color:var(--gold);font-size:1.2rem;font-weight:700}
+.request-change p{margin:8px 0 0;overflow-wrap:anywhere}
+.request-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
+.request-actions button{flex:1 1 160px}
+@media(max-width:560px){.request-summary{gap:6px}.request-summary>div{padding:9px}.request-summary span{font-size:.69rem}.request-arrow{display:none}}
+</style>
+
 </head><body>
 <audio id="bgm" loop preload="metadata"></audio>
 <header class="site-header">
@@ -590,7 +619,7 @@ const firebaseConfig = {
 
 const $=s=>document.querySelector(s);
 const e=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const S={members:[],payments:{},att:{},matches:[],ann:[],claims:{},cfg:{fee:100,meals:"ข้าวเช้า,ข้าวเที่ยง",bgm:"musickj.mp3"}};
+const S={members:[],payments:{},att:{},matches:[],ann:[],claims:{},requests:[],cfg:{fee:100,meals:"ข้าวเช้า,ข้าวเที่ยง",bgm:"musickj.mp3"}};
 let db=null,me=null,isAdmin=false,adm=false,tab="home",authMode="login",msg="",day=new Date().toISOString().slice(0,10),scanMsg="",stream=null,scanTimer=null,dbErr="";
 let q="",vq="",pq="",rosterQ="";
 const selectedRosterIds=new Set();
@@ -610,8 +639,8 @@ function prepareMealNotifications(){
   }
 }
 let annLoaded=false, knownAnnIds=new Set();
-let editingMatchId=null, addingBulk=false;
-let renderedAuthMode=null, renderedTab=null;
+let editingMatchId=null, editingRosterId=null, addingBulk=false;
+let renderedAuthMode=null, renderedTab=null, requestsUnsubscribe=null;
 
 function playBeep(freq=880){
   if(navigator.vibrate)navigator.vibrate([120,60,120]);
@@ -899,6 +928,147 @@ function startHeaderClock(){
   headerClockTimer=setInterval(updateHeaderClock,1000);
 }
 
+
+function watchStudentRequests(){
+  if(requestsUnsubscribe){try{requestsUnsubscribe()}catch(_){}requestsUnsubscribe=null;}
+  S.requests=[];
+  if(!db||(!isAdmin&&!me))return;
+  let query=db.collection("studentRequests");
+  if(!isAdmin)query=query.where("memberId","==",String(me));
+  requestsUnsubscribe=query.onSnapshot(snapshot=>{
+    S.requests=snapshot.docs.map(doc=>({id:doc.id,...(doc.data()||{})}))
+      .sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+    if(["my_requests","req_inbox"].includes(tab))draw();
+  },err=>{
+    console.error("โหลดคำร้องไม่สำเร็จ:",err);
+    dbErr="⚠️ โหลดคำร้องไม่สำเร็จ ("+(err.code||"unknown")+")";
+    if(["my_requests","req_inbox"].includes(tab))draw();
+  });
+}
+function requestDate(ts){
+  if(!ts)return "ไม่ทราบเวลา";
+  return new Date(ts).toLocaleString("th-TH",{dateStyle:"medium",timeStyle:"short"});
+}
+function requestStatus(status){
+  if(status==="approved")return '<span class="request-status approved">ดำเนินการแล้ว</span>';
+  if(status==="rejected")return '<span class="request-status rejected">ปฏิเสธคำร้อง</span>';
+  return '<span class="request-status pending">รอตรวจสอบ</span>';
+}
+function myRequests(){
+  const member=S.members.find(x=>String(x.id)===String(me));
+  if(!member)return '<div class="card"><h2>✉️ คำร้องขอแก้ไขข้อมูล</h2><p class="mu">ไม่พบข้อมูลสมาชิก กรุณาเข้าสู่ระบบใหม่</p></div>';
+  const mine=(S.requests||[]).filter(r=>String(r.memberId)===String(me));
+  return `<div class="card request-form-card">
+    <h2>✉️ ส่งคำร้องขอแก้ไขข้อมูล</h2>
+    <p class="mu">ส่งคำขอให้แอดมินตรวจสอบ ข้อมูลสมาชิกจะเปลี่ยนเมื่อแอดมินอนุมัติเท่านั้น</p>
+    <label for="requestField">ข้อมูลที่ต้องการแก้ไข</label>
+    <select id="requestField" onchange="updateRequestFieldHint()">
+      <option value="first">คำนำหน้า / ชื่อ</option>
+      <option value="last">นามสกุล</option>
+      <option value="grade">ชั้น / ห้อง</option>
+      <option value="other">ข้อมูลอื่น ๆ</option>
+    </select>
+    <label for="requestValue">ข้อมูลที่ถูกต้อง / ข้อมูลที่ต้องการ</label>
+    <input id="requestValue" maxlength="120" placeholder="เช่น เด็กชายสมชาย หรือ ม.5/2">
+    <label for="requestReason">รายละเอียดเพิ่มเติม</label>
+    <textarea id="requestReason" rows="3" maxlength="600" placeholder="อธิบายว่าต้องการแก้ไขอะไร และเพราะเหตุใด"></textarea>
+    <button id="sendStudentRequest" onclick="submitStudentRequest()">ส่งคำร้องให้แอดมิน</button>
+    <p class="mu" style="margin-top:10px">ข้อมูลปัจจุบัน: ${e(member.first||"")} ${e(member.last||"")} · ${e(member.grade||"ไม่ระบุชั้น")}</p>
+  </div>
+  <div class="card"><h2>📨 คำร้องของฉัน (${mine.length})</h2>
+    ${mine.length?mine.map(r=>`<article class="request-item">
+      <div class="request-item-top"><b>${e(r.fieldLabel||"คำร้องแก้ไขข้อมูล")}</b>${requestStatus(r.status)}</div>
+      <div class="request-detail"><span class="mu">ข้อมูลที่ขอ:</span> ${e(r.requestedValue||"ไม่ได้ระบุ")}<br><span class="mu">เหตุผล:</span> ${e(r.reason||"-")}</div>
+      <div class="request-meta">ส่งเมื่อ ${requestDate(r.createdAt)}</div>
+      ${r.adminNote?`<div class="request-admin-note"><b>ข้อความจากแอดมิน:</b> ${e(r.adminNote)}</div>`:""}
+    </article>`).join(""):'<p class="mu">ยังไม่มีคำร้องที่ส่งเข้ามา</p>'}
+  </div>`;
+}
+function updateRequestFieldHint(){
+  const field=$("#requestField"),value=$("#requestValue");if(!field||!value)return;
+  const placeholders={first:"เช่น เด็กชายสมชาย",last:"เช่น ใจดี",grade:"เช่น ม.5/2",other:"ระบุหัวข้อหรือข้อมูลที่ต้องการแก้ไข"};
+  value.placeholder=placeholders[field.value]||"กรอกข้อมูลที่ต้องการ";
+}
+async function submitStudentRequest(){
+  if(!me||isAdmin&&!S.members.some(m=>String(m.id)===String(me)))return alert("กรุณาเข้าสู่ระบบด้วยบัญชีนักเรียนก่อนส่งคำร้อง");
+  const member=S.members.find(m=>String(m.id)===String(me));
+  if(!member)return alert("ไม่พบข้อมูลสมาชิกของคุณ");
+  const field=$("#requestField")?.value||"other";
+  const requestedValue=$("#requestValue")?.value.trim()||"";
+  const reason=$("#requestReason")?.value.trim()||"";
+  if(!requestedValue)return alert("กรุณากรอกข้อมูลที่ต้องการแก้ไข");
+  if(!reason)return alert("กรุณาระบุรายละเอียดหรือเหตุผล");
+  const labels={first:"คำนำหน้า / ชื่อ",last:"นามสกุล",grade:"ชั้น / ห้อง",other:"ข้อมูลอื่น ๆ"};
+  const currentValue=field==="first"?member.first:field==="last"?member.last:field==="grade"?member.grade:"";
+  const id="req_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,8);
+  const button=$("#sendStudentRequest");if(button){button.disabled=true;button.textContent="กำลังส่งคำร้อง...";}
+  try{
+    await db.collection("studentRequests").doc(id).set({
+      memberId:String(me),memberName:`${member.first||""} ${member.last||""}`.trim(),memberGrade:member.grade||"",
+      field,fieldLabel:labels[field]||labels.other,currentValue:String(currentValue||""),
+      requestedValue,reason,status:"pending",createdAt:Date.now()
+    });
+    if($("#requestValue"))$("#requestValue").value="";
+    if($("#requestReason"))$("#requestReason").value="";
+    alert("ส่งคำร้องเรียบร้อยแล้ว แอดมินจะตรวจสอบให้");
+    draw();
+  }catch(err){
+    alert("ส่งคำร้องไม่สำเร็จ ("+(err.code||err.message)+") กรุณาลองใหม่");
+    if(button){button.disabled=false;button.textContent="ส่งคำร้องให้แอดมิน";}
+  }
+}
+function adminRequestInbox(){
+  if(!adm)return '<div class="card"><p class="no">หน้านี้สำหรับแอดมินเท่านั้น</p></div>';
+  const list=S.requests||[];
+  const pending=list.filter(r=>r.status==="pending");
+  const history=list.filter(r=>r.status!=="pending");
+  const renderRequest=r=>{
+    const member=S.members.find(m=>String(m.id)===String(r.memberId));
+    const name=member?`${member.first||""} ${member.last||""}`.trim():(r.memberName||"ไม่พบสมาชิก");
+    const noteId="requestNote_"+r.id;
+    return `<article class="request-item admin-request-item">
+      <div class="request-item-top"><div><b>${e(name)}</b><div class="mu">${e(member?.grade||r.memberGrade||"ไม่ระบุชั้น")} · ${requestDate(r.createdAt)}</div></div>${requestStatus(r.status)}</div>
+      <div class="request-change"><span class="mu">หัวข้อ:</span> <b>${e(r.fieldLabel||"ข้อมูลอื่น ๆ")}</b>
+       ${r.field!=="other"?`<div class="request-values"><div><small>ข้อมูลเดิม</small><strong>${e(r.currentValue||"-")}</strong></div><div class="request-arrow">→</div><div><small>ข้อมูลที่ขอแก้</small><strong>${e(r.requestedValue||"-")}</strong></div></div>`:`<div class="request-values single"><div><small>ข้อมูลที่ต้องการ</small><strong>${e(r.requestedValue||"-")}</strong></div></div>`}
+       <p><span class="mu">เหตุผล:</span> ${e(r.reason||"-")}</p>
+      </div>
+      ${r.status==="pending"?`<label for="${e(noteId)}">ข้อความตอบกลับ (ไม่บังคับ)</label><textarea id="${e(noteId)}" rows="2" maxlength="500" placeholder="แจ้งรายละเอียดให้นักเรียนทราบ"></textarea>
+       <div class="request-actions"><button onclick="reviewStudentRequest('${e(r.id)}','approved')">${r.field==="other"?"ปิดคำร้อง / ดำเนินการแล้ว":"อนุมัติและแก้ไขข้อมูล"}</button><button class="g" onclick="reviewStudentRequest('${e(r.id)}','rejected')">ปฏิเสธคำร้อง</button></div>`:
+       `<div class="request-admin-note"><b>ผลการตรวจสอบ:</b> ${e(r.adminNote||"-")}</div>`}
+    </article>`;
+  };
+  return `<div class="card"><h2>📥 กล่องรับคำร้อง</h2><p class="mu">ตรวจสอบคำขอแก้ไขข้อมูลจากนักเรียน อนุมัติแล้วระบบจะอัปเดตข้อมูลสมาชิกให้อัตโนมัติ</p>
+    <div class="request-summary"><div><strong>${pending.length}</strong><span>รอตรวจสอบ</span></div><div><strong>${history.length}</strong><span>ดำเนินการแล้ว</span></div><div><strong>${list.length}</strong><span>คำร้องทั้งหมด</span></div></div>
+  </div>
+  <div class="card"><h2>🕒 คำร้องที่รอตรวจสอบ (${pending.length})</h2>${pending.length?pending.map(renderRequest).join(""):'<p class="mu">ไม่มีคำร้องใหม่</p>'}</div>
+  <div class="card"><h2>🗂️ ประวัติคำร้อง</h2>${history.length?history.map(renderRequest).join(""):'<p class="mu">ยังไม่มีประวัติคำร้อง</p>'}</div>`;
+}
+async function reviewStudentRequest(requestId,action){
+  if(!adm)return alert("เฉพาะแอดมินเท่านั้น");
+  if(!["approved","rejected"].includes(action))return;
+  const request=(S.requests||[]).find(r=>r.id===requestId);
+  if(!request||request.status!=="pending")return alert("คำร้องนี้ถูกดำเนินการไปแล้ว หรือไม่พบคำร้อง");
+  const note=$("#requestNote_"+requestId)?.value.trim()||"";
+  const actionText=action==="approved"?(request.field==="other"?"ยืนยันว่าดำเนินการตามคำร้องแล้ว":"อนุมัติและแก้ไขข้อมูลสมาชิก") : "ปฏิเสธคำร้อง";
+  if(!confirm(`ยืนยัน${actionText}ของ ${request.memberName||"นักเรียน"}?`))return;
+  try{
+    const batch=db.batch();
+    const requestRef=db.collection("studentRequests").doc(requestId);
+    if(action==="approved"&&["first","last","grade"].includes(request.field)){
+      const value=String(request.requestedValue||"").trim();
+      if(!value)return alert("คำร้องไม่มีข้อมูลใหม่");
+      const member=S.members.find(m=>String(m.id)===String(request.memberId));
+      if(!member)return alert("ไม่พบข้อมูลสมาชิกเดิม กรุณาตรวจสอบรายชื่อก่อนอนุมัติ");
+      batch.update(db.collection("members").doc(String(request.memberId)),{[request.field]:value,updatedAt:Date.now()});
+    }
+    batch.update(requestRef,{status:action,adminNote:note||(action==="approved"?"ดำเนินการเรียบร้อยแล้ว":"กรุณาติดต่อแอดมินเพื่อสอบถามรายละเอียด"),reviewedAt:Date.now(),reviewedBy:"admin"});
+    await batch.commit();
+    alert(action==="approved"?"อนุมัติคำร้องเรียบร้อยแล้ว":"ปฏิเสธคำร้องเรียบร้อยแล้ว");
+  }catch(err){
+    alert("บันทึกผลคำร้องไม่สำเร็จ ("+(err.code||err.message)+")");
+  }
+}
+
 function init(){
   startHeaderClock();
   try{
@@ -972,6 +1142,7 @@ function init(){
     annLoaded=true;
   });
   sub("config",d=>{const c=d.find(x=>x.id=="main");if(c)S.cfg={...S.cfg,...c.data()};syncBgm()});
+  watchStudentRequests();
 }
 
 function nav(){
@@ -981,7 +1152,8 @@ function nav(){
     ["matches","🏆","การแข่งขัน"],
     ["att_view","☷","สถิติการมา"],
     ["pay","฿","การเงิน"],
-    ["qr","▦","QR รับข้าว"]
+    ["qr","▦","QR รับข้าว"],
+    ["my_requests","✉","คำร้องของฉัน"]
   ];
   const adminTabs=[
     ["roster","👥","จัดการรายชื่อ"],
@@ -989,6 +1161,7 @@ function nav(){
     ["adm_m","⚽","จัดการแข่งขัน"],
     ["scan","▣","สแกนรับข้าว"],
     ["adm_a","✎","จัดการประกาศ"],
+    ["req_inbox","📥","รับคำร้อง"],
     ["pay","฿","การเงิน"],
     ["set","⚙","ตั้งค่าระบบ"]
   ];
@@ -1077,7 +1250,7 @@ function refreshSubList(){
 
 function draw(){
   const m=S.members.find(x=>x.id==me);
-  if(!adm&&!["home","songs","matches","att_view","pay","qr"].includes(tab))tab="home";
+  if(!adm&&!["home","songs","matches","att_view","pay","qr","my_requests"].includes(tab))tab="home";
   $("#who").innerHTML=(m?e(m.first)+" "+e(m.last):isAdmin?"แอดมิน":"")
     +(isAdmin?` <button class="sm" style="background:#2b2400;color:#fff" onclick="adm=!adm;tab='home';draw()">${adm?"↩ กลับหน้าปกติ":"🔧 เข้าหลังบ้าน"}</button>`:"")
     +(m||isAdmin?` <button class="g sm" onclick="logout()">ออกจากระบบ</button>`:"");
@@ -1087,8 +1260,8 @@ function draw(){
   document.body.classList.remove("logged-out");
   document.body.classList.toggle("admin-view",!!adm);
   if(tab!="scan")stopScan();
-  const f={home,songs:songbook,matches,att_view,qr,roster,checkin,pay,adm_m,scan,adm_a,set}[tab]||home;
-  const pageMeta={songs:["CHEER SONGBOOK","บทเพลงคณะสีเหลือง","รวมเพลงเชียร์ เพลงสแตน และเพลงประกอบการแสดง"],matches:["COMPETITIONS","ตารางการแข่งขัน","ติดตามคู่แข่งขัน ประเภทกีฬา และผลคะแนน"],att_view:["ATTENDANCE","สถิติการมา","ตรวจสอบสถิติการเข้าร่วมของสมาชิกคณะสี"],qr:["MEAL PASS","QR รับอาหาร","สิทธิ์รับอาหารสำหรับสมาชิกที่ชำระเงินครบแล้ว"],roster:["MEMBER MANAGEMENT","จัดการรายชื่อสมาชิก","เพิ่ม ค้นหา และจัดการรายชื่อสมาชิกคณะสี"],checkin:["ATTENDANCE CHECK","ระบบเช็คชื่อ","บันทึกการเข้าร่วมกิจกรรมของสมาชิกในแต่ละวัน"],pay:["PAYMENT","ระบบการเงิน","ตรวจสอบยอดชำระและสถานะค่าใช้จ่ายของสมาชิก"],adm_m:["MATCH MANAGEMENT","จัดการแข่งขัน","เพิ่มรายการแข่งขันและอัปเดตคะแนน"],scan:["MEAL SCANNER","สแกนรับอาหาร","ตรวจสอบสิทธิ์ด้วย QR Code ก่อนรับอาหาร"],adm_a:["ANNOUNCEMENTS","จัดการประกาศ","เผยแพร่ข่าวสารและแจ้งข้อมูลให้สมาชิกทราบ"],set:["SYSTEM SETTINGS","ตั้งค่าระบบ","กำหนดมื้ออาหาร ค่าบำรุง และเพลงพื้นหลัง"]};
+  const f={home,songs:songbook,matches,att_view,qr,my_requests:myRequests,req_inbox:adminRequestInbox,roster,checkin,pay,adm_m,scan,adm_a,set}[tab]||home;
+  const pageMeta={songs:["CHEER SONGBOOK","บทเพลงคณะสีเหลือง","รวมเพลงเชียร์ เพลงสแตน และเพลงประกอบการแสดง"],matches:["COMPETITIONS","ตารางการแข่งขัน","ติดตามคู่แข่งขัน ประเภทกีฬา และผลคะแนน"],att_view:["ATTENDANCE","สถิติการมา","ตรวจสอบสถิติการเข้าร่วมของสมาชิกคณะสี"],qr:["MEAL PASS","QR รับอาหาร","สิทธิ์รับอาหารสำหรับสมาชิกที่ชำระเงินครบแล้ว"],roster:["MEMBER MANAGEMENT","จัดการรายชื่อสมาชิก","เพิ่ม ค้นหา และจัดการรายชื่อสมาชิกคณะสี"],checkin:["ATTENDANCE CHECK","ระบบเช็คชื่อ","บันทึกการเข้าร่วมกิจกรรมของสมาชิกในแต่ละวัน"],pay:["PAYMENT","ระบบการเงิน","ตรวจสอบยอดชำระและสถานะค่าใช้จ่ายของสมาชิก"],adm_m:["MATCH MANAGEMENT","จัดการแข่งขัน","เพิ่มรายการแข่งขันและอัปเดตคะแนน"],scan:["MEAL SCANNER","สแกนรับอาหาร","ตรวจสอบสิทธิ์ด้วย QR Code ก่อนรับอาหาร"],adm_a:["ANNOUNCEMENTS","จัดการประกาศ","เผยแพร่ข่าวสารและแจ้งข้อมูลให้สมาชิกทราบ"],set:["SYSTEM SETTINGS","ตั้งค่าระบบ","กำหนดมื้ออาหาร ค่าบำรุง และเพลงพื้นหลัง"],my_requests:["MY REQUESTS","คำร้องของฉัน","ส่งคำขอแก้ไขข้อมูลและติดตามผลการตรวจสอบ"],req_inbox:["REQUEST INBOX","กล่องรับคำร้อง","ตรวจสอบ อนุมัติ หรือปฏิเสธคำร้องจากนักเรียน"]};
   const a=document.activeElement;
   if(a&&["INPUT","TEXTAREA","SELECT"].includes(a.tagName)&&$("#app").contains(a)){
     if(["qp","qs","qv","qrq"].includes(a.id)){refreshSubList();return}
@@ -1200,7 +1373,7 @@ async function reg(){
       : {first:f,last:l,grade,team:false,pass:await sha(memberId+p),ts:Date.now()};
     await db.doc("members/"+memberId).set(payload);
 
-    me=memberId;save("yid",memberId);prepareMealNotifications();msg="";draw();
+    me=memberId;save("yid",memberId);prepareMealNotifications();watchStudentRequests();msg="";draw();
   }catch(err){msg="บันทึกไม่ได้ ("+(err.code||err.message)+")";return auth()}
 }
 
@@ -1225,16 +1398,16 @@ async function login(){
     if(!member||member.pass!==await sha(passwordIdentity+p)){
       msg="ชื่อหรือรหัสผ่านไม่ถูกต้อง";return auth();
     }
-    me=member.id;save("yid",member.id);prepareMealNotifications();
+    me=member.id;save("yid",member.id);prepareMealNotifications();watchStudentRequests();
     await reconcileDuplicateRosterRecords(member.id);
     msg="";draw();
   }catch(err){msg="เข้าสู่ระบบไม่ได้ ("+(err.code||err.message)+")";return auth()}
 }
-function logout(){me=null;isAdmin=false;adm=false;authMode="login";claimsLoaded=false;knownMyClaims=new Set();save("yid","");save("yadm","");draw()}
+function logout(){me=null;isAdmin=false;adm=false;authMode="login";claimsLoaded=false;knownMyClaims=new Set();watchStudentRequests();save("yid","");save("yadm","");draw()}
 const ADM="ed9b514ec5b502e5fbe7f183b19f25074363eb186fef2d356733d44614ec79dd";
 async function adminLogin(){
   if(await sha($("#f").value.trim()+"|"+$("#p").value)!=ADM){msg="ชื่อหรือรหัสแอดมินไม่ถูกต้อง";return auth()}
-  isAdmin=true;adm=true;tab="checkin";save("yadm","1");
+  isAdmin=true;adm=true;tab="checkin";save("yadm","1");watchStudentRequests();
   reconcileDuplicateRosterRecords();
   msg="";draw();
 }
@@ -1645,18 +1818,77 @@ async function deleteSelectedRoster(){
     alert("ลบรายชื่อไม่สำเร็จ ("+(err.code||err.message)+")\nกรุณาตรวจสอบสิทธิ์ Firestore และลองอีกครั้ง");
   }
 }
+function getRosterEditParts(m){
+  const prefixes=["เด็กหญิง","เด็กชาย","นางสาว","ด.ญ.","ด.ช.","นาย","นาง"];
+  const rawFirst=String(m?.first||"").trim();
+  const rawLast=String(m?.last||"").trim();
+  const prefix=prefixes.find(p=>rawFirst===p||rawFirst.startsWith(p))||"";
+  let given=rawFirst,surname=rawLast;
+  if(prefix){
+    if(rawFirst===prefix){
+      const parts=rawLast.split(/\s+/).filter(Boolean);
+      given=parts.shift()||"";
+      surname=parts.join(" ");
+    }else{
+      given=rawFirst.slice(prefix.length).trim();
+    }
+  }
+  return {prefix,given,surname};
+}
+function editRosterMember(id){
+  if(!adm)return alert("เฉพาะแอดมินเท่านั้นที่แก้ไขข้อมูลได้");
+  editingRosterId=editingRosterId===id?null:id;
+  renderRosterList();
+}
+async function saveRosterMember(id){
+  if(!adm)return alert("เฉพาะแอดมินเท่านั้นที่แก้ไขข้อมูลได้");
+  const member=S.members.find(x=>String(x.id)===String(id));
+  if(!member)return alert("ไม่พบข้อมูลสมาชิกนี้");
+  const prefix=$("#editPrefix_"+id)?.value||"";
+  const given=$("#editGiven_"+id)?.value.trim()||"";
+  const surname=$("#editSurname_"+id)?.value.trim()||"";
+  const grade=$("#editGrade_"+id)?.value.trim()||"";
+  if(!given||!surname){alert("กรุณากรอกชื่อและนามสกุลให้ครบ");return;}
+  const first=prefix||given;
+  const last=prefix?`${given} ${surname}`:surname;
+  const {id:memberDocId,...data}=member;
+  const saveBtn=$("#saveRoster_"+id);
+  if(saveBtn){saveBtn.disabled=true;saveBtn.textContent="กำลังบันทึก...";}
+  try{
+    await W("members/"+id,{...data,first,last,grade,updatedAt:Date.now()});
+    editingRosterId=null;
+    renderRosterList();
+    alert("บันทึกข้อมูลนักเรียนเรียบร้อยแล้ว");
+  }catch(err){
+    if(saveBtn){saveBtn.disabled=false;saveBtn.textContent="บันทึกข้อมูล";}
+    alert("บันทึกข้อมูลไม่สำเร็จ ("+(err.code||err.message)+")");
+  }
+}
 function renderRosterList(){
   const el=$("#rosterList");if(!el)return;
   const title=$("#rosterTitle");if(title)title.textContent=`👥 รายชื่อ (อยู่ในสี ${T().length}/${activeMembers().length})`;
   const list=activeMembers().filter(m=>matchSearch(m,rosterQ));
+  const prefixes=["","เด็กชาย","เด็กหญิง","นาย","นางสาว","นาง","ด.ช.","ด.ญ."];
   el.innerHTML=list.map(m=>{
     const statusTxt=m.pass?"สมัครแล้ว":"ยังไม่สมัคร";
     const checked=selectedRosterIds.has(m.id)?"checked":"";
+    if(editingRosterId===m.id){
+      const parts=getRosterEditParts(m);
+      return `<div style="border:1px solid var(--gold);border-radius:14px;padding:14px;background:rgba(250,204,21,.055);display:grid;gap:9px">
+       <div style="font-weight:700;color:var(--gold-light)">✏️ แก้ไขข้อมูล: ${e(m.first)} ${e(m.last)}</div>
+       <label>คำนำหน้า</label>
+       <select id="editPrefix_${m.id}">${prefixes.map(p=>`<option value="${e(p)}" ${p===parts.prefix?"selected":""}>${p?e(p):"ไม่ระบุคำนำหน้า"}</option>`).join("")}</select>
+       <div class="row"><div><label>ชื่อ</label><input id="editGiven_${m.id}" value="${e(parts.given)}" placeholder="ชื่อ"></div><div><label>นามสกุล</label><input id="editSurname_${m.id}" value="${e(parts.surname)}" placeholder="นามสกุล"></div></div>
+       <label>ชั้น / ห้อง</label><input id="editGrade_${m.id}" value="${e(m.grade||"")}" placeholder="เช่น ม.5/2">
+       <div class="row"><button id="saveRoster_${m.id}" onclick="saveRosterMember('${m.id}')">บันทึกข้อมูล</button><button class="g" onclick="editingRosterId=null;renderRosterList()">ยกเลิก</button></div>
+      </div>`;
+    }
     return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04);display:flex;align-items:center;gap:12px;flex-wrap:wrap">
      <input type="checkbox" ${checked} aria-label="เลือกลบ ${e(m.first)} ${e(m.last)}" onchange="setRosterSelected('${m.id}',this.checked)" style="width:19px;height:19px;flex:none;margin:0;accent-color:#facc15;cursor:pointer">
      <div style="flex:1 1 180px;min-width:0"><div style="font-weight:700">${e(m.first)} ${e(m.last)}</div><div class="mu">${e(m.grade||"-")} • ${statusTxt}</div></div>
      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <button class="sm ${m.team?"on":"g"}" style="white-space:nowrap" onclick="team('${m.id}',${!m.team})">${m.team?"อยู่ในสี ✓":"+ เข้าสี"}</button>
+      <button class="sm g" style="white-space:nowrap" onclick="editRosterMember('${m.id}')">✏️ แก้ไข</button>
       <button class="sm g" style="white-space:nowrap" onclick="if(confirm('ลบ?'))db.doc('members/${m.id}').delete()">ลบ</button>
      </div>
     </div>`;
