@@ -767,14 +767,21 @@ function updatedMemberGrade(oldGrade,newGrade){
   if(oldLevel&&newLevel&&oldLevel===newLevel&&!oldHasRoom&&newHasRoom)return newValue;
   return oldValue;
 }
+let lastReconcile=0;
 async function reconcileDuplicateRosterRecords(forceMemberId=null){
+  // แอดมินตรวจซ้ำได้อย่างมากทุก 2 นาที (ยกเว้นตอนนักเรียนเพิ่งเข้าสู่ระบบ)
+  if(!forceMemberId){if(Date.now()-lastReconcile<120000)return;lastReconcile=Date.now();}
   // ผู้ดูแลระบบตรวจจับและรวมบัญชีที่สมัครแล้วกับรายชื่อที่เพิ่มล่วงหน้า
   // นักเรียนสามารถเรียกได้เฉพาะบัญชีของตัวเองหลังตรวจรหัสผ่านผ่านแล้ว
   if(!db||rosterReconcileBusy||(!isAdmin&&!forceMemberId))return;
   rosterReconcileBusy=true;
   try{
-    const snap=await db.collection("members").get();
-    const records=snap.docs.map(doc=>({id:doc.id,...doc.data()})).filter(m=>!m.mergedInto);
+    // ใช้รายชื่อที่ listener โหลดไว้แล้วแทนการอ่านทั้งคอลเลกชันซ้ำ
+    let records=S.members.filter(m=>!m.mergedInto);
+    if(!records.length){
+      const snap=await db.collection("members").get();
+      records=snap.docs.map(doc=>({id:doc.id,...doc.data()})).filter(m=>!m.mergedInto);
+    }
     const groups=new Map();
     records.forEach(m=>{
       const key=memberNameKey(m);
@@ -1158,6 +1165,15 @@ function init(){
     }
     if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
     db=firebase.firestore();
+    // เก็บแคชไว้ในเครื่อง รีเฟรชหน้าแล้วอ่านเฉพาะเอกสารที่เปลี่ยนไป (ลด reads)
+    try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(_){}
+    // แท็บที่ซ่อนอยู่เกิน 60 วินาทีจะหยุดรับข้อมูลสด แล้วกลับมาต่อเมื่อเปิดกลับมา
+    let netTimer=null;
+    document.addEventListener("visibilitychange",()=>{
+      clearTimeout(netTimer);
+      if(document.hidden)netTimer=setTimeout(()=>db.disableNetwork().catch(()=>{}),60000);
+      else db.enableNetwork().catch(()=>{});
+    });
   }catch(err){
     $("#app").innerHTML='<div class="card no">เริ่มต้นระบบผิดพลาด: '+e(err.message)+'</div>';
     return;
