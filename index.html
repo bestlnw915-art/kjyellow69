@@ -1409,6 +1409,30 @@ async function team(id,val){
   await W("members/"+id,{...d,team:!!val});
 }
 
+// รหัสสมาชิกแบบสั้นสำหรับรายชื่อที่แอดมินเพิ่มใหม่
+// ใช้ตัวอักษร/ตัวเลขที่อ่านง่าย ลดความสับสนระหว่าง 0/O และ 1/I
+function makeShortMemberCode(){
+  const alphabet="23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // 32 ตัว
+  const bytes=new Uint8Array(7);
+  if(window.crypto&&crypto.getRandomValues){
+    crypto.getRandomValues(bytes);
+    return "Y"+[...bytes].map(b=>alphabet[b&31]).join("");
+  }
+  let suffix="";
+  for(let i=0;i<7;i++)suffix+=alphabet[Math.floor(Math.random()*alphabet.length)];
+  return "Y"+suffix;
+}
+async function createShortMemberId(reserved){
+  for(let attempt=0;attempt<30;attempt++){
+    const id=makeShortMemberCode();
+    if(reserved.has(id)||S.members.some(m=>m.id===id))continue;
+    // เช็กใน Firestore อีกชั้นเพื่อป้องกันรหัสชนกับข้อมูลเดิม
+    const existing=await db.doc("members/"+id).get();
+    if(!existing.exists){reserved.add(id);return id;}
+  }
+  throw new Error("สร้างรหัสสมาชิกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
+}
+
 async function addBulk(){
   if(addingBulk)return;
   const el=$("#bulk");if(!el)return;
@@ -1422,6 +1446,7 @@ async function addBulk(){
   let added=0;
   try{
     const batch=db.batch();
+    const reserved=new Set();
     for(let i=0;i<lines.length;i++){
       const parts=lines[i].split(/\s+/).filter(Boolean);
       if(parts.length<2)continue;
@@ -1443,7 +1468,7 @@ async function addBulk(){
         last=parts[1]||"";
         grade=parts.slice(2).join(" ");
       }
-      const id="m_"+Date.now()+"_"+i+"_"+Math.random().toString(36).slice(2,6);
+      const id=await createShortMemberId(reserved);
       batch.set(db.doc("members/"+id),{first,last,grade,team:true,pass:false,ts:Date.now()});
       added++;
     }
