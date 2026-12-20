@@ -626,6 +626,10 @@ body.logged-out #app{max-width:900px}
 .pay-edit button{white-space:nowrap}
 .pay-editnote{margin:8px 0 2px;padding:8px 12px;border-radius:12px;border:1px dashed rgba(212,175,55,.5);background:rgba(212,175,55,.08);font-size:.84rem}
 </style>
+<style id="roster-reg-css">
+.reg-badge{display:inline-block;margin-left:6px;padding:1px 10px;border-radius:99px;font-size:.74rem;font-weight:700;border:1px solid currentColor;vertical-align:1px}
+.reg-badge.ok{color:#6ee7a0;background:rgba(74,222,128,.1)}.reg-badge.no{color:#ff7b8f;background:rgba(251,113,133,.1)}
+</style>
 </head><body>
 <audio id="bgm" loop preload="metadata"></audio>
 <header class="site-header">
@@ -672,7 +676,7 @@ const $=s=>document.querySelector(s);
 const e=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const S={members:[],payments:{},att:{},matches:[],ann:[],claims:{},requests:[],cfg:{fee:100,meals:"ข้าวเช้า,ข้าวเที่ยง",bgm:"musickj.mp3"}};
 let db=null,me=null,isAdmin=false,adm=false,tab="home",authMode="login",msg="",day=new Date().toISOString().slice(0,10),scanMsg="",stream=null,scanTimer=null,dbErr="";
-let q="",vq="",pq="",rosterQ="";
+let q="",vq="",pq="",rosterQ="",rosterReg="all";
 const selectedRosterIds=new Set();
 let rosterReconcileBusy=false;
 let memberAliasSyncBusy=false;
@@ -1940,6 +1944,12 @@ function roster(){
    <textarea id="bulk" rows="5" placeholder="เช่น เด็กชายสมชาย ใจดี ม.1/1"></textarea>
    <button id="bulkBtn" onclick="addBulk()">เพิ่มเข้าสี</button></div>
    <div class="card"><h2 id="rosterTitle">👥 รายชื่อ (อยู่ในสี ${T().length}/${activeMembers().length})</h2>
+   <div id="rosterSum" class="pay-sum"></div>
+   <div class="pay-chips" id="rosterChips">
+    <button class="pay-chip g" data-rf="all" onclick="setRosterReg('all')">ทั้งหมด</button>
+    <button class="pay-chip g" data-rf="reg" onclick="setRosterReg('reg')">✓ สมัครแล้ว</button>
+    <button class="pay-chip g" data-rf="not" onclick="setRosterReg('not')">ยังไม่สมัคร</button>
+   </div>
    <input id="qrq" placeholder="ค้นหารายชื่อหรือชั้น" value="${e(rosterQ)}" oninput="rosterQ=this.value;renderRosterList()">
    <div class="roster-bulkbar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:4px 0 12px;border:1px solid var(--bd);border-radius:12px;background:rgba(250,204,21,.06)">
     <label style="display:inline-flex;align-items:center;gap:7px;margin:0;cursor:pointer;flex:1 1 190px"><input id="selectAllRoster" type="checkbox" style="width:18px;height:18px;margin:0;accent-color:#facc15" onchange="toggleVisibleRoster(this.checked)"> เลือกทั้งหมดในผลค้นหา</label>
@@ -1949,8 +1959,12 @@ function roster(){
    </div>
    <div id="rosterList" style="display:grid;gap:10px;margin-top:8px"></div></div>`+(setTimeout(renderRosterList,0),"");
 }
+function rosterVisible(){
+  return activeMembers().filter(m=>matchSearch(m,rosterQ)&&(rosterReg==="all"||(rosterReg==="reg")===!!m.pass));
+}
+function setRosterReg(v){rosterReg=v;renderRosterList()}
 function updateRosterBulkControls(){
-  const visible=activeMembers().filter(m=>matchSearch(m,rosterQ));
+  const visible=rosterVisible();
   const count=$("#rosterSelectedCount"),btn=$("#deleteSelectedRoster"),all=$("#selectAllRoster");
   if(count)count.textContent=`เลือกแล้ว ${selectedRosterIds.size} คน`;
   if(btn)btn.disabled=!adm||selectedRosterIds.size===0;
@@ -1968,7 +1982,7 @@ function setRosterSelected(id,checked){
 }
 function toggleVisibleRoster(checked){
   if(!adm)return;
-  activeMembers().filter(m=>matchSearch(m,rosterQ)).forEach(m=>checked?selectedRosterIds.add(m.id):selectedRosterIds.delete(m.id));
+  rosterVisible().forEach(m=>checked?selectedRosterIds.add(m.id):selectedRosterIds.delete(m.id));
   renderRosterList();
 }
 function clearRosterSelection(){selectedRosterIds.clear();renderRosterList();}
@@ -2051,7 +2065,17 @@ async function saveRosterMember(id){
 function renderRosterList(){
   const el=$("#rosterList");if(!el)return;
   const title=$("#rosterTitle");if(title)title.textContent=`👥 รายชื่อ (อยู่ในสี ${T().length}/${activeMembers().length})`;
-  const list=activeMembers().filter(m=>matchSearch(m,rosterQ));
+  const list=rosterVisible();
+  const allM=activeMembers(),regN=allM.filter(m=>m.pass).length,notN=allM.length-regN;
+  const rs=$("#rosterSum");
+  if(rs){
+    const pc=Math.round(regN/Math.max(allM.length,1)*100);
+    rs.innerHTML=`<div class="pay-tile t-ok"><b>${regN}</b><small>สมัครแล้ว (คน)</small></div>
+      <div class="pay-tile t-due"><b>${notN}</b><small>ยังไม่สมัคร (คน)</small></div>
+      <div class="pay-tile"><b>${allM.length}</b><small>ทั้งหมด (คน)</small></div>
+      <div class="pay-tile pay-total"><small>สมัครแล้ว ${pc}% (${regN}/${allM.length} คน)</small><div class="pay-bar"><i style="width:${pc}%"></i></div></div>`;
+  }
+  document.querySelectorAll("#rosterChips .pay-chip").forEach(c=>c.classList.toggle("on",(c.dataset.rf==="not"?"not":c.dataset.rf)===rosterReg));
   const prefixes=["","เด็กชาย","เด็กหญิง","นาย","นางสาว","นาง","ด.ช.","ด.ญ."];
   el.innerHTML=list.map(m=>{
     const statusTxt=m.pass?"สมัครแล้ว":"ยังไม่สมัคร";
@@ -2069,7 +2093,7 @@ function renderRosterList(){
     }
     return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04);display:flex;align-items:center;gap:12px;flex-wrap:wrap">
      <input type="checkbox" ${checked} aria-label="เลือกลบ ${e(m.first)} ${e(m.last)}" onchange="setRosterSelected('${m.id}',this.checked)" style="width:19px;height:19px;flex:none;margin:0;accent-color:#facc15;cursor:pointer">
-     <div style="flex:1 1 180px;min-width:0"><div style="font-weight:700">${e(m.first)} ${e(m.last)}</div><div class="mu">${e(m.grade||"-")} • ${statusTxt}</div></div>
+     <div style="flex:1 1 180px;min-width:0"><div style="font-weight:700">${e(m.first)} ${e(m.last)}</div><div class="mu">${e(m.grade||"-")} <span class="reg-badge ${m.pass?"ok":"no"}">${statusTxt}</span></div></div>
      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <button class="sm ${m.team?"on":"g"}" style="white-space:nowrap" onclick="team('${m.id}',${!m.team})">${m.team?"อยู่ในสี ✓":"+ เข้าสี"}</button>
       <button class="sm g" style="white-space:nowrap" onclick="editRosterMember('${m.id}')">✏️ แก้ไข</button>
