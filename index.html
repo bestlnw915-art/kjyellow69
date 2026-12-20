@@ -543,7 +543,30 @@ body.logged-out #app{max-width:900px}
   border:1px solid rgba(255,235,130,.55);font:700 .88rem/1 "Mitr",sans-serif;
   box-shadow:0 3px 10px rgba(250,204,21,.12)
 }
-.pay-person-name{display:block;min-width:0;max-width:none;font-weight:700;white-space:nowrap;overflow:visible;text-overflow:clip}
+.pay-person-name{display:block;min-width:0;font-weight:700;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
+/* ต้นเหตุที่ล้นขอบบนมือถือ: คอลัมน์ 1fr ขยายตามเนื้อหา ต้องเป็น minmax(0,1fr) */
+@media(max-width:900px){.page-shell{grid-template-columns:minmax(0,1fr)}}
+.page-shell>*,.card,#app{min-width:0;max-width:100%}
+.pay-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 6px}
+.pay-tile{border:1px solid var(--bd);border-radius:14px;padding:10px 8px;text-align:center;background:rgba(212,175,55,.06)}
+.pay-tile b{display:block;font:700 1.25rem/1.15 "Mitr",sans-serif}
+.pay-tile small{display:block;font-size:.74rem;opacity:.75;margin-top:2px}
+.pay-tile.t-ok b{color:#6ee7a0}.pay-tile.t-due b{color:#ff7b8f}
+.pay-total{grid-column:1/-1;text-align:left;padding:10px 14px}
+.pay-total .pay-bar{margin-top:8px;height:8px}
+.pay-chips{display:flex;gap:8px;margin:10px 0 4px;flex-wrap:wrap}
+.pay-chip{padding:6px 14px;font-size:.88rem;border-radius:99px}
+.pay-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--bd);border-radius:16px;background:linear-gradient(135deg,rgba(212,175,55,.07),rgba(255,255,255,.015))}
+.pay-row.is-ok{box-shadow:inset 4px 0 0 #4ade80}.pay-row.is-due{box-shadow:inset 4px 0 0 #fb7185}
+.pay-sub{font-size:.82rem;opacity:.72;margin-top:1px}
+.pay-bar{height:6px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:8px}
+.pay-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#d6a300,#ffe66d);transition:width .4s}
+.pay-row.is-ok .pay-bar i,.pay-total .pay-bar i{background:linear-gradient(90deg,#22c55e,#86efac)}
+.pay-status{text-align:right;white-space:nowrap;line-height:1.2}
+.pay-status b{display:block;font:700 .95rem/1.2 "Mitr",sans-serif}
+.pay-status small{display:block;font-size:.78rem;opacity:.75;margin-top:3px}
+.pay-row.is-ok .pay-status b{color:#6ee7a0}.pay-row.is-due .pay-status b{color:#ff7b8f}
+@media(max-width:380px){.pay-row{gap:9px;padding:11px 11px}.pay-status b{font-size:.86rem}}
 @media(max-width:480px){.pay-number{flex-basis:30px;height:30px;border-radius:9px;font-size:.82rem}}
 </style>
 
@@ -594,6 +617,28 @@ body.logged-out #app{max-width:900px}
 .admin-request-alert-more{margin-top:5px;color:#ffe66d;font-size:.82rem}
 </style>
 
+<style id="pay-edit-css">
+.pay-row{align-items:start}
+.pay-row .pay-status{align-self:center}
+.pay-edit{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:2px;padding-top:10px;border-top:1px dashed rgba(212,175,55,.35)}
+.pay-edit label{font-size:.8rem;opacity:.75;white-space:nowrap}
+.pay-edit input{flex:1;min-width:90px;margin:0;padding:8px 10px;text-align:right;font-weight:700}
+.pay-edit button{white-space:nowrap}
+.pay-editnote{margin:8px 0 2px;padding:8px 12px;border-radius:12px;border:1px dashed rgba(212,175,55,.5);background:rgba(212,175,55,.08);font-size:.84rem}
+</style>
+<style id="roster-reg-css">
+.reg-badge{display:inline-block;margin-left:6px;padding:1px 10px;border-radius:99px;font-size:.74rem;font-weight:700;border:1px solid currentColor;vertical-align:1px}
+.reg-badge.ok{color:#6ee7a0;background:rgba(74,222,128,.1)}.reg-badge.no{color:#ff7b8f;background:rgba(251,113,133,.1)}
+</style>
+<style id="match-css">
+.m-date{margin:16px 2px 2px;font:600 1rem "Mitr",sans-serif;color:var(--gold-light,#ffe27a)}
+.m-pills{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.m-time{margin-bottom:8px}.m-round{background:rgba(255,255,255,.08)!important;color:inherit!important;border:1px solid var(--bd)}
+.match-card.m-yel{box-shadow:inset 4px 0 0 #ffd60a}
+.score.t-yel{color:#ffd60a;text-shadow:0 0 12px rgba(255,214,10,.45)}
+.m-notes{margin-top:16px;padding:12px 14px;border:1px dashed rgba(212,175,55,.5);border-radius:14px;background:rgba(212,175,55,.06);font-size:.9rem}
+.m-notes ol{margin:8px 0 0;padding-left:20px;line-height:1.7}
+</style>
 </head><body>
 <audio id="bgm" loop preload="metadata"></audio>
 <header class="site-header">
@@ -640,7 +685,7 @@ const $=s=>document.querySelector(s);
 const e=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const S={members:[],payments:{},att:{},matches:[],ann:[],claims:{},requests:[],cfg:{fee:100,meals:"ข้าวเช้า,ข้าวเที่ยง",bgm:"musickj.mp3"}};
 let db=null,me=null,isAdmin=false,adm=false,tab="home",authMode="login",msg="",day=new Date().toISOString().slice(0,10),scanMsg="",stream=null,scanTimer=null,dbErr="";
-let q="",vq="",pq="",rosterQ="";
+let q="",vq="",pq="",rosterQ="",rosterReg="all";
 const selectedRosterIds=new Set();
 let rosterReconcileBusy=false;
 let memberAliasSyncBusy=false;
@@ -930,17 +975,6 @@ function setVol(v){
   const au=$("#bgm");
   if(au)au.volume=+v;
   save("yvol",v);
-}
-
-async function confirmDeleteDoc(path,message){
-  if(!adm)return alert("เฉพาะแอดมินเท่านั้น");
-  if(!confirm(message+"\n\nการลบข้อมูลไม่สามารถย้อนกลับได้ ต้องการดำเนินการต่อหรือไม่?"))return;
-  try{
-    await db.doc(path).delete();
-    alert("ลบข้อมูลเรียบร้อยแล้ว");
-  }catch(err){
-    alert("ลบข้อมูลไม่สำเร็จ ("+(err.code||err.message)+")");
-  }
 }
 
 const W=(p,d,quiet=false)=>db.doc(p).set(d).catch(err=>{
@@ -1307,14 +1341,17 @@ function captureFormDraft(root){
 function restoreFormDraft(root,draft){
   if(!root||!draft)return;
   const controls=[...root.querySelectorAll("input,textarea,select")];
+  const sameShape=controls.length===draft.fields.length;
   draft.fields.forEach((saved,index)=>{
+    // ช่องที่ไม่มี id กู้คืนตามลำดับได้เฉพาะเมื่อโครงหน้าเท่าเดิม (ไม่งั้นค่าจะไปทับช่องอื่น เช่น ฟอร์มแก้ไข)
+    if(!saved.id&&!sameShape)return;
     let el=saved.id?controls.find(item=>item.id===saved.id):controls[index];
     if(!el||el.type==="file")return;
     if(el.type==="checkbox"||el.type==="radio")el.checked=saved.checked;
     else if(saved.value!==null&&saved.value!==undefined)el.value=saved.value;
     if(el.tagName==="SELECT"&&saved.selectedIndex!==null&&el.value==="")el.selectedIndex=saved.selectedIndex;
   });
-  let active=draft.activeId?controls.find(item=>item.id===draft.activeId):controls[draft.activeIndex];
+  let active=draft.activeId?controls.find(item=>item.id===draft.activeId):(sameShape?controls[draft.activeIndex]:null);
   if(active){
     try{active.focus({preventScroll:true});}catch(_){try{active.focus();}catch(__){}}
     if(draft.selection&&typeof active.setSelectionRange==="function")
@@ -1377,11 +1414,12 @@ function draw(){
   document.body.classList.toggle("admin-view",!!adm);
   if(tab!="scan")stopScan();
   const f={home,songs:songbook,matches,att_view,qr,my_requests:myRequests,req_inbox:adminRequestInbox,roster,checkin,pay,pay_edit:payEdit,adm_m,scan,meal_history:mealHistory,adm_a,set}[tab]||home;
-  const pageMeta={songs:["CHEER SONGBOOK","บทเพลงคณะสีเหลือง","รวมเพลงเชียร์ เพลงสแตน และเพลงประกอบการแสดง"],matches:["COMPETITIONS","ตารางการแข่งขัน","ติดตามคู่แข่งขัน ประเภทกีฬา และผลคะแนน"],att_view:["ATTENDANCE","สถิติการมา","ตรวจสอบสถิติการเข้าร่วมของสมาชิกคณะสี"],qr:["MEAL PASS","QR รับอาหาร","สิทธิ์รับอาหารสำหรับสมาชิกที่ชำระเงินครบแล้ว"],roster:["MEMBER MANAGEMENT","จัดการรายชื่อสมาชิก","เพิ่ม ค้นหา และจัดการรายชื่อสมาชิกคณะสี"],checkin:["ATTENDANCE CHECK","ระบบเช็คชื่อ","บันทึกการเข้าร่วมกิจกรรมของสมาชิกในแต่ละวัน"],pay:["PAYMENT","การเงิน","ตรวจสอบยอดชำระและสถานะค่าใช้จ่ายของสมาชิก"],pay_edit:["PAYMENT MANAGEMENT","แก้ไขการเงิน","จัดการยอดชำระและปรับสถานะการเงินของสมาชิก"],adm_m:["MATCH MANAGEMENT","จัดการแข่งขัน","เพิ่มรายการแข่งขันและอัปเดตคะแนน"],scan:["MEAL SCANNER","สแกนรับอาหาร","ตรวจสอบสิทธิ์ด้วย QR Code ก่อนรับอาหาร"],meal_history:["MEAL CLAIM HISTORY","ประวัติรับข้าว","ตรวจสอบรายชื่อนักเรียนที่สแกนรับอาหารแล้ว"],adm_a:["ANNOUNCEMENTS","จัดการประกาศ","เผยแพร่ข่าวสารและแจ้งข้อมูลให้สมาชิกทราบ"],set:["SYSTEM SETTINGS","ตั้งค่าระบบ","กำหนดมื้ออาหาร ค่าบำรุง และเพลงพื้นหลัง"],my_requests:["MY REQUESTS","คำร้องของฉัน","ส่งคำขอแก้ไขข้อมูลและติดตามผลการตรวจสอบ"],req_inbox:["REQUEST INBOX","กล่องรับคำร้อง","ตรวจสอบ อนุมัติ หรือปฏิเสธคำร้องจากนักเรียน"]};
+  const pageMeta={songs:["CHEER SONGBOOK","บทเพลงคณะสีเหลือง","รวมเพลงเชียร์ เพลงสแตน และเพลงประกอบการแสดง"],matches:["COMPETITIONS","ตารางการแข่งขัน","ติดตามคู่แข่งขัน ประเภทกีฬา และผลคะแนน"],att_view:["ATTENDANCE","สถิติการมา","ตรวจสอบสถิติการเข้าร่วมของสมาชิกคณะสี"],qr:["MEAL PASS","QR รับอาหาร","สิทธิ์รับอาหารสำหรับสมาชิกที่ชำระเงินครบแล้ว"],roster:["MEMBER MANAGEMENT","จัดการรายชื่อสมาชิก","เพิ่ม ค้นหา และจัดการรายชื่อสมาชิกคณะสี"],checkin:["ATTENDANCE CHECK","ระบบเช็คชื่อ","บันทึกการเข้าร่วมกิจกรรมของสมาชิกในแต่ละวัน"],pay:["PAYMENT","การเงิน","ตรวจสอบยอดชำระและสถานะค่าใช้จ่ายของสมาชิก"],pay_edit:["PAYMENT MANAGEMENT","แก้ไขการเงิน","จัดการยอดชำระและปรับสถานะการเงินของสมาชิก"],adm_m:["MATCH MANAGEMENT","จัดการแข่งขัน","เพิ่มรายการแข่งขันและอัปเดตคะแนน"],scan:["MEAL SCANNER","สแกนรับอาหาร","ตรวจสอบสิทธิ์ด้วย QR Code ก่อนรับอาหาร"],meal_history:["MEAL CLAIM HISTORY","ประวัติรับข้าว","ตรวจสอบรายชื่อนักเรียนที่สแกนรับข้าวแล้ว"],adm_a:["ANNOUNCEMENTS","จัดการประกาศ","เผยแพร่ข่าวสารและแจ้งข้อมูลให้สมาชิกทราบ"],set:["SYSTEM SETTINGS","ตั้งค่าระบบ","กำหนดมื้ออาหาร ค่าบำรุง และเพลงพื้นหลัง"],my_requests:["MY REQUESTS","คำร้องของฉัน","ส่งคำขอแก้ไขข้อมูลและติดตามผลการตรวจสอบ"],req_inbox:["REQUEST INBOX","กล่องรับคำร้อง","ตรวจสอบ อนุมัติ หรือปฏิเสธคำร้องจากนักเรียน"]};
   const a=document.activeElement;
   if(a&&["INPUT","TEXTAREA","SELECT"].includes(a.tagName)&&$("#app").contains(a)){
     if(["qp","qs","qv","qrq"].includes(a.id)){refreshSubList();return}
     if(a.id==="bulk"||editingMatchId)return;
+    if(a.classList&&a.classList.contains("pay-amt"))return;
   }
   if(tab=="scan"&&stream&&$("#v")){
     const res=$("#res");
@@ -1522,7 +1560,7 @@ async function login(){
 }
 function logout(){adminPending=null;me=null;isAdmin=false;adm=false;authMode="login";claimsLoaded=false;knownMyClaims=new Set();watchStudentRequests();save("yid","");save("yadm","");draw()}
 const ADM="ed9b514ec5b502e5fbe7f183b19f25074363eb186fef2d356733d44614ec79dd";
-const EMAILJS={service:"YOUR_SERVICE_ID",template:"YOUR_TEMPLATE_ID",key:"YOUR_PUBLIC_KEY"}; // ใส่ค่าจาก emailjs.com (ดูวิธีตั้งค่าในไฟล์คำอธิบาย)
+const EMAILJS={service:"service_qtiew69",template:"template_zesk8hm",key:"Fz178Pyf9-_VaieD8"}; // ใส่ค่าจาก emailjs.com (ดูวิธีตั้งค่าในไฟล์คำอธิบาย)
 let adminPending=null,adminLastSend=0;
 async function adminLogin(){
   if(adminPending&&Date.now()-adminLastSend<60000){msg="ส่ง PIN ใหม่ได้ทุก 60 วินาที";return auth()}
@@ -1568,23 +1606,52 @@ function home(){
   <section class="kpi-grid" aria-label="สถิติคณะสี"><div class="kpi-card"><div class="kpi-icon">👥</div><div><small>สมาชิกคณะสี</small><strong>${teamMembers.length}</strong></div></div><div class="kpi-card"><div class="kpi-icon">฿</div><div><small>ชำระเงินครบแล้ว</small><strong>${paidCount}<small style="display:inline;color:#92979c;font-size:.78rem"> / ${teamMembers.length} คน</small></strong></div></div><div class="kpi-card"><div class="kpi-icon">✓</div><div><small>มาเช็คชื่อวันนี้</small><strong>${todayCount}<small style="display:inline;color:#92979c;font-size:.78rem"> / ${teamMembers.length} คน</small></strong></div></div></section>
   <section class="home-columns"><div class="content-panel"><div class="panel-heading"><h3>📢 ประกาศล่าสุด</h3><span class="pill">${S.ann.length} รายการ</span></div>${announceHtml}</div><div style="display:grid;gap:16px;min-width:0"><div class="content-panel"><h3>👤 สถานะของฉัน</h3>${profile}</div><div class="content-panel"><div class="panel-heading"><h3>🏆 การแข่งขันล่าสุด</h3><button class="g sm" onclick="tab='matches';draw()">ดูทั้งหมด</button></div>${matchHtml}</div></div></section>`;
 }
+const RULE_COMMON=["ใช้กฎกติกาของกรมพลศึกษา (สอบถามข้อสงสัยจากครูผู้ควบคุมการแข่งขัน)","มาทำการแข่งขันตามเวลาที่กำหนด ถ้ามีการเปลี่ยนแปลงจะแจ้งให้ทราบล่วงหน้าก่อน 1 วัน","ทีมใดหรือผู้เล่นก่อเหตุทะเลาะวิวาทจะต้องถูกดำเนินการตามกฎระเบียบของโรงเรียน","การยื่นประท้วงต้องยื่นต่อคณะกรรมการจัดการแข่งขันทันทีหลังการแข่งขันสิ้นสุดลง 30 นาที"];
+const SPORT_NOTES={
+  "บาสเกตบอล 3x3":["ใช้กฎกติกาของกรมพลศึกษา (สอบถามข้อสงสัยจากครูผู้ควบคุมการแข่งขัน)","ทีมผสม ผู้ลงแข่งขันต้องประกอบด้วย ชาย ม.ต้น 1 คน ม.ปลาย 2 คน","เวลาการแข่งขันอาจปรับเปลี่ยนได้ตามความเหมาะสม"],
+  "เปตอง":["คู่แรกเริ่มแข่งขันเวลา 09.40 น. (วันที่ 22 และ 24 ธ.ค.) และ 09.30 น. (วันที่ 25 ธ.ค.) วันเวลาอาจเปลี่ยนแปลงได้ตามความเหมาะสม",...RULE_COMMON],
+  "เซปักตะกร้อ":["ใช้กฎกติกาของกรมพลศึกษา (สอบถามข้อสงสัยจากครูผู้ควบคุมการแข่งขัน)","ผลการแข่งขัน แพ้-ชนะ 2 ใน 3 เกม เซตละ 15 คะแนน แต้มเท่ากัน 14-14 ดิวถึง 17 แต้ม","ตารางการแข่งขันอาจจะมีการเปลี่ยนแปลงตามความเหมาะสม"],
+  "วอลเลย์บอล":["ใช้กฎกติกาของกรมพลศึกษา (สอบถามข้อสงสัยจากครูผู้ควบคุมการแข่งขัน)","ผลแพ้ชนะกัน 2 ใน 3 เซต แต่ละเซตมี 25 คะแนน ดิวส์คู่ให้ห่างกัน 2 แต้ม","ในเซตตัดสิน แข่งขัน 15 คะแนน ดิวส์คู่ให้ห่างกัน 2 แต้ม","การแข่งขันจะดำเนินต่อเนื่องกันไปและอาจเปลี่ยนแปลงได้ตามความเหมาะสม","การตัดสินของคณะกรรมการถือเป็นเด็ดขาด"],
+  "ฟุตบอล":RULE_COMMON
+};
+let mfSport="all",mfYellow=false;
+function setMF(v){mfSport=v;draw()}
+function toggleMFY(){mfYellow=!mfYellow;draw()}
+const isYel=x=>/เหลือง/.test((x.a||"")+(x.b||""));
+function fmtDay(t){const[y,m,d]=(t||"").slice(0,10).split("-").map(Number);if(!y)return"ยังไม่ระบุวันที่";return new Date(y,m-1,d).toLocaleDateString("th-TH",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
+function fmtTime(t){const x=(t||"").slice(11,16);return x?x.replace(":",".")+" น.":""}
+const matchPass=x=>(mfSport==="all"||x.sport===mfSport)&&(!mfYellow||isYel(x));
+const matchSort=(a,b)=>{
+  const da=(a.time||"").slice(0,10),dbb=(b.time||"").slice(0,10);if(da!==dbb)return da.localeCompare(dbb);
+  const ta=(a.time||"").slice(11,16)||"99:99",tb=(b.time||"").slice(11,16)||"99:99";if(ta!==tb)return ta.localeCompare(tb);
+  if((a.sport||"")!==(b.sport||""))return(a.sport||"").localeCompare(b.sport||"");
+  return(+a.pair||999)-(+b.pair||999);
+};
+const matchView=()=>S.matches.filter(matchPass).slice().sort(matchSort);
+function matchFilterBar(){
+  const sports=[...new Set(S.matches.map(x=>x.sport).filter(Boolean))];
+  const chip=(label,on,fn)=>`<button class="pay-chip ${on?"on":"g"}" onclick="${fn}">${label}</button>`;
+  return`<div class="pay-chips">${chip("ทั้งหมด",mfSport==="all","setMF('all')")}${sports.map(x=>chip(e(x),mfSport===x,`setMF('${e(x)}')`)).join("")}${chip("⭐ เฉพาะสีเหลือง",mfYellow,"toggleMFY()")}</div>`;
+}
 function matches(){
-  return`<div class="card"><h2>🏆 การแข่งขัน</h2><div style="display:grid;gap:10px;margin-top:8px">${S.matches.map(x=>{
-    const meta=[x.level,x.gender].filter(Boolean).join(" · ");
-    return`<div class="card" style="margin:0;padding:12px 14px">
-     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
-      <span class="pill">${e(x.sport)}</span>
-      ${meta?`<span class="pill">${e(meta)}</span>`:""}
-      <span class="mu" style="margin-left:auto">${e(x.status||"")}</span>
-     </div>
-     ${x.time?`<div class="mu" style="margin-bottom:8px">${e(x.time)}</div>`:""}
+  const list=matchView();let last="";
+  const cards=list.map(x=>{
+    const day=fmtDay(x.time),head=day!==last?(last=day,`<div class="m-date">📅 ${e(day)}</div>`):"";
+    const meta=[x.level,x.gender].filter(Boolean).join(" · "),tm=fmtTime(x.time),yel=isYel(x);
+    return head+`<div class="card match-card ${yel?"m-yel":""}" style="margin:0;padding:12px 14px">
+     <div class="m-pills"><span class="pill">${e(x.sport)}</span>${meta?`<span class="pill">${e(meta)}</span>`:""}${x.round?`<span class="pill m-round">${e(x.round)}</span>`:""}
+      <span class="mu" style="margin-left:auto">${x.pair?"คู่ที่ "+e(x.pair)+" • ":""}${e(x.status||"")}</span></div>
+     ${tm||x.note?`<div class="mu m-time">${tm?"🕒 "+tm:""}${tm&&x.note?" • ":""}${e(x.note||"")}</div>`:""}
      <div class="match-teams">
-      <div class="score" style="font-size:1rem;word-break:break-word">${e(x.a)}</div>
+      <div class="score ${/เหลือง/.test(x.a||"")?"t-yel":""}" style="font-size:1rem;word-break:break-word">${e(x.a)}</div>
       <div class="match-score">${e(x.sa)} - ${e(x.sb)}</div>
-      <div class="score" style="font-size:1rem;word-break:break-word">${e(x.b)}</div>
-     </div>
-    </div>`;
-  }).join("")||'<p class="mu">ยังไม่มีรายการแข่ง</p>'}</div></div>`;
+      <div class="score ${/เหลือง/.test(x.b||"")?"t-yel":""}" style="font-size:1rem;word-break:break-word">${e(x.b)}</div>
+     </div></div>`;
+  }).join("");
+  const notes=SPORT_NOTES[mfSport];
+  return`<div class="card"><h2>🏆 การแข่งขัน</h2>${matchFilterBar()}<div class="mu">แสดง ${list.length} คู่</div>
+   <div style="display:grid;gap:10px;margin-top:8px">${cards||'<p class="mu">ยังไม่มีรายการแข่ง</p>'}</div>
+   ${notes?`<div class="m-notes"><b>📌 หมายเหตุ · ${e(mfSport)}</b><ol>${notes.map(n=>`<li>${e(n)}</li>`).join("")}</ol></div>`:""}</div>`;
 }
 
 function att_view(){
@@ -1667,9 +1734,6 @@ async function setAttStatus(id,status){
   const path="attendance/"+key;
   // กดสถานะที่เลือกอยู่ซ้ำอีกครั้ง = ยกเลิกเครื่องหมาย
   if(status===null||getAttStatus(id,day)===status){
-    const member=S.members.find(m=>String(m.id)===String(id));
-    const name=member?`${member.first||""} ${member.last||""}`.trim():"นักเรียนคนนี้";
-    if(!confirm(`ยืนยันล้างสถานะเช็คชื่อของ ${name} ในวันที่ ${day} หรือไม่?`))return;
     try{await db.doc(path).delete();}catch(err){alert("ล้างสถานะไม่สำเร็จ ("+(err.code||err.message)+")");}
     return;
   }
@@ -1688,49 +1752,64 @@ function sortMembersByGrade(list){
     .map(item=>item.member);
 }
 
-function pay(){
-  return`<div class="card"><h2>💰 การเงิน (ม.1–3: 50฿ • ม.4–5: 70฿ • ม.6: 100฿)</h2>
+let pf="all";
+function setPf(v){pf=v;payList()}
+function payPage(edit){
+  return`<div class="card"><h2>${edit?"✏️ แก้ไขการเงิน":"💰 การเงิน"}</h2>
+   <div class="mu" style="margin-top:2px">ค่าใช้จ่าย: ม.1–3 = 50฿ • ม.4–5 = 70฿ • ม.6 = 100฿</div>
+   ${edit?'<div class="pay-editnote">✏️ โหมดแอดมิน: แก้ยอดเงินในช่อง "ยอดที่จ่ายแล้ว" ของแต่ละคนได้ ระบบบันทึกให้อัตโนมัติ</div>':""}
+   <div id="psum" class="pay-sum"></div>
+   <div class="pay-chips">
+    <button class="pay-chip g" data-pf="all" onclick="setPf('all')">ทั้งหมด</button>
+    <button class="pay-chip g" data-pf="ok" onclick="setPf('ok')">✓ ครบแล้ว</button>
+    <button class="pay-chip g" data-pf="due" onclick="setPf('due')">ค้างชำระ</button>
+   </div>
    <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(pq)}" oninput="pq=this.value;payList()" onkeyup="pq=this.value;payList()" id="qp">
-   <div id="plst" style="display:grid;gap:10px;margin-top:8px"></div>
-   <p class="mu" id="psum" style="margin-top:12px"></p></div>`+(setTimeout(payList,0),"");
+   <div id="plst" style="display:grid;gap:10px;margin-top:8px"></div></div>`+(setTimeout(payList,0),"");
 }
+function pay(){return payPage(false)}
 function payEdit(){
   if(!adm)return '<div class="card no">ไม่มีสิทธิ์เข้าถึงหน้านี้</div>';
-  return`<div class="card"><h2>✏️ แก้ไขการเงิน (ม.1–3: 50฿ • ม.4–5: 70฿ • ม.6: 100฿)</h2>
-   <input placeholder="ค้นหาชื่อ นามสกุล หรือชั้น/ห้อง" value="${e(pq)}" oninput="pq=this.value;payList()" onkeyup="pq=this.value;payList()" id="qp">
-   <div id="plst" style="display:grid;gap:10px;margin-top:8px"></div>
-   <p class="mu" id="psum" style="margin-top:12px"></p></div>`+(setTimeout(payList,0),"");
+  return payPage(true);
+}
+function payAmt(id,v){
+  const n=Math.max(0,Math.round(+v||0));
+  S.payments[id]={...(S.payments[id]||{}),amount:n};
+  payList();
+  W("payments/"+id,{amount:n,ts:Date.now()});
 }
 function payList(){
   const el=$("#plst");if(!el)return;
   const inp=$("#qp");if(inp)pq=inp.value;
-  const r=sortMembersByGrade(T().filter(m=>matchSearch(m,pq)));
+  const edit=tab==="pay_edit"&&adm;
+  const r=sortMembersByGrade(T().filter(m=>matchSearch(m,pq)&&(pf==="all"||((paid(m.id)>=getFee(m))===(pf==="ok")))));
+  document.querySelectorAll(".pay-chip").forEach(c=>c.classList.toggle("on",c.dataset.pf===pf));
   if(!r.length){el.innerHTML=`<div class="mu" style="text-align:center;padding:12px">ไม่พบรายชื่อที่ค้นหา</div>`;}
-  else if(tab==="pay_edit"&&adm){
+  else{
     el.innerHTML=r.map((m,i)=>{
       const need=getFee(m),p=paid(m.id),ok=p>=need;
-      return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04)">
-       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
-        <div class="pay-person"><span class="pay-number">${i+1}</span><div><div class="pay-person-name">${e(m.first)} ${e(m.last)}</div><div class="mu">${e(m.grade||"-")} • ยอด ${need} บาท</div></div></div>
-        <span class="${ok?"ok":"no"}">${ok?"ครบแล้ว":"ค้าง "+(need-p)+" บาท"}</span>
-       </div>
-       <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
-        <input type="number" style="flex:1;min-width:0;margin:0;padding:7px 10px" value="${p}" onchange="W('payments/${m.id}',{amount:+this.value,ts:Date.now()})">
-        <button class="sm g" style="white-space:nowrap" onclick="W('payments/${m.id}',{amount:${need},ts:Date.now()})">จ่ายครบ</button>
-       </div>
-      </div>`;
-    }).join("");
-  }else{
-    el.innerHTML=r.map((m,i)=>{
-      const need=getFee(m),p=paid(m.id),ok=p>=need;
-      return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04);display:flex;justify-content:space-between;align-items:center;gap:10px">
-       <div class="pay-person"><span class="pay-number">${i+1}</span><div><div class="pay-person-name">${e(m.first)} ${e(m.last)}</div><div class="mu">${e(m.grade||"-")} • จ่าย ${p}/${need} บาท</div></div></div>
-       <span class="${ok?"ok":"no"}" style="white-space:nowrap">${ok?"ครบแล้ว":"ค้าง "+(need-p)+" บาท"}</span>
-      </div>`;
+      const pct=Math.min(100,Math.round(p/Math.max(need,1)*100));
+      return`<div class="pay-row ${ok?"is-ok":"is-due"}">
+        <span class="pay-number">${i+1}</span>
+        <div><div class="pay-person-name">${e(m.first)} ${e(m.last)}</div><div class="pay-sub">${e(m.grade||"-")}</div><div class="pay-bar"><i style="width:${pct}%"></i></div></div>
+        <div class="pay-status"><b>${ok?"ครบแล้ว ✓":"ค้าง "+(need-p)+" บาท"}</b><small>${p}/${need} บาท</small></div>
+        ${edit?`<div class="pay-edit"><label>ยอดที่จ่ายแล้ว</label>
+          <input class="pay-amt" type="number" inputmode="numeric" min="0" value="${p}" onchange="payAmt('${m.id}',this.value)">
+          <button class="sm" onclick="payAmt('${m.id}',${need})">จ่ายครบ</button>
+          <button class="sm g" onclick="payAmt('${m.id}',0)">ล้างยอด</button></div>`:""}
+       </div>`;
     }).join("");
   }
   const sum=$("#psum");
-  if(sum)sum.textContent=`รวมจ่ายครบ ${T().filter(m=>full(m.id)).length}/${T().length} คน • เงินที่ได้รับ ${T().reduce((s,m)=>s+paid(m.id),0)} บาท`;
+  if(sum){
+    const all=T(),okN=all.filter(m=>paid(m.id)>=getFee(m)).length;
+    const got=all.reduce((x,m)=>x+Math.min(paid(m.id),getFee(m)),0),want=all.reduce((x,m)=>x+getFee(m),0);
+    const pc=Math.round(got/Math.max(want,1)*100);
+    sum.innerHTML=`<div class="pay-tile t-ok"><b>${okN}</b><small>ครบแล้ว (คน)</small></div>
+      <div class="pay-tile t-due"><b>${all.length-okN}</b><small>ค้างชำระ (คน)</small></div>
+      <div class="pay-tile"><b>${all.reduce((x,m)=>x+paid(m.id),0)}฿</b><small>เงินที่ได้รับ</small></div>
+      <div class="pay-tile pay-total"><small>ความคืบหน้ารวม ${pc}% (${got}/${want} บาท)</small><div class="pay-bar"><i style="width:${pc}%"></i></div></div>`;
+  }
 }
 
 function adm_m(){
@@ -1747,8 +1826,10 @@ function adm_m(){
     <input id="mgCustom" placeholder="ระบุประเภท เช่น คู่ผสม" style="display:none">
     <input id="ma" value="สีเหลือง"><input id="mb" placeholder="คู่แข่ง">
    </div>
+   <div class="row"><input id="mr" placeholder="รอบ เช่น รอบแรก"><input id="mp" type="number" placeholder="คู่ที่"></div>
    <button onclick="addM()">เพิ่ม</button></div>
-   ${S.matches.map(x=>{
+   <div class="card" style="padding:12px 14px"><h2>รายการทั้งหมด</h2>${matchFilterBar()}</div>
+   ${matchView().map(x=>{
     const meta=[x.level,x.gender].filter(Boolean).join(" · ");
     const isEdit=editingMatchId===x.id;
     const hasJ=(x.level||"").includes("ม.ต้น");
@@ -1756,12 +1837,13 @@ function adm_m(){
     const presetG=["ชาย","หญิง","ผสม","รวม/ไม่ระบุ"].includes(x.gender);
     return`<div class="card">
      <b>${e(x.sport)}</b>${meta?` <span class="pill">${e(meta)}</span>`:""} ${e(x.a)} vs ${e(x.b)}
+      <div class="mu">${e([fmtDay(x.time),fmtTime(x.time),x.round,x.pair?"คู่ที่ "+x.pair:"",x.note].filter(Boolean).join(" • "))}</div>
      <div class="row" style="margin-top:8px">
       <input type="number" value="${e(x.sa)}" onchange="upM('${x.id}','sa',+this.value)">
       <input type="number" value="${e(x.sb)}" onchange="upM('${x.id}','sb',+this.value)">
       <select onchange="upM('${x.id}','status',this.value)">${["ยังไม่แข่ง","กำลังแข่ง","จบแล้ว"].map(s=>`<option ${s==x.status?"selected":""}>${s}</option>`).join("")}</select>
       <button class="g sm" onclick="editM('${x.id}')">${isEdit?"ปิดฟอร์ม":"แก้ไข"}</button>
-      <button class="g sm" onclick="confirmDeleteDoc('matches/${x.id}','ยืนยันลบรายการแข่งขันนี้?')">ลบ</button>
+      <button class="g sm" onclick="confirmDeleteDoc('matches/${x.id}','ต้องการลบรายการแข่งขันนี้หรือไม่?')">ลบ</button>
      </div>
      ${isEdit?`<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--bd)">
       <div class="row"><input id="es_${x.id}" value="${e(x.sport)}" placeholder="ชื่อกีฬา"><input id="et_${x.id}" type="datetime-local" value="${e(x.time||"")}"></div>
@@ -1777,6 +1859,7 @@ function adm_m(){
        <input id="egc_${x.id}" value="${!presetG?e(x.gender||""):""}" placeholder="ระบุประเภท" style="display:${!presetG?"block":"none"}">
        <input id="ea_${x.id}" value="${e(x.a||"สีเหลือง")}" placeholder="ทีม A"><input id="eb_${x.id}" value="${e(x.b||"")}" placeholder="คู่แข่ง">
       </div>
+      <div class="row"><input id="er_${x.id}" value="${e(x.round||"")}" placeholder="รอบ"><input id="ep_${x.id}" type="number" value="${e(x.pair||"")}" placeholder="คู่ที่"><input id="en_${x.id}" value="${e(x.note||"")}" placeholder="หมายเหตุ"></div>
       <div style="display:flex;gap:8px;margin-top:8px">
        <button class="sm" onclick="saveM('${x.id}')">บันทึกการแก้ไข</button>
        <button class="sm g" onclick="editingMatchId=null;draw()">ยกเลิก</button>
@@ -1792,7 +1875,9 @@ async function saveM(id){
   const level=picked.length?picked.join(" + "):"รวมทุกระดับชั้น";
   const rawG=$("#eg_"+id)?.value||"รวม/ไม่ระบุ";
   const gender=rawG==="custom"?(($("#egc_"+id)?.value||"").trim()||"รวม/ไม่ระบุ"):rawG;
-  await W("matches/"+id,{sport,time:$("#et_"+id)?.value||"",level,gender,a:($("#ea_"+id)?.value||"").trim()||"สีเหลือง",b:($("#eb_"+id)?.value||"").trim()});
+  const old=S.matches.find(m=>m.id===id)||{};const{id:_old,...rest}=old;
+  await W("matches/"+id,{...rest,sport,time:$("#et_"+id)?.value||old.time||"",level,gender,a:($("#ea_"+id)?.value||"").trim()||"สีเหลือง",b:($("#eb_"+id)?.value||"").trim(),
+    round:($("#er_"+id)?.value||"").trim(),pair:+($("#ep_"+id)?.value)||"",note:($("#en_"+id)?.value||"").trim()});
   editingMatchId=null;draw();
 }
 function addM(){
@@ -1801,14 +1886,25 @@ function addM(){
   const level=picked.length?picked.join(" + "):"รวมทุกระดับชั้น";
   const rawGender=v("mg");
   const gender=rawGender==="custom"?(v("mgCustom").trim()||"รวม/ไม่ระบุ"):rawGender;
-  W("matches/m"+Date.now(),{sport:v("ms").trim(),time:v("mt"),level,gender,a:v("ma").trim()||"สีเหลือง",b:v("mb").trim(),sa:0,sb:0,status:"ยังไม่แข่ง"});
+  W("matches/m"+Date.now(),{sport:v("ms").trim(),time:v("mt"),level,gender,a:v("ma").trim()||"สีเหลือง",b:v("mb").trim(),round:($("#mr")?.value||"").trim(),pair:+($("#mp")?.value)||"",note:"",sa:0,sb:0,status:"ยังไม่แข่ง"});
   $("#ms").value="";if($("#mgCustom"))$("#mgCustom").value="";
 }
 function upM(id,k,v){const m=S.matches.find(x=>x.id==id);if(!m)return;const{id:_,...d}=m;W("matches/"+id,{...d,[k]:v})}
 
+async function confirmDeleteDoc(path,message){
+  if(!adm)return alert("เฉพาะแอดมินเท่านั้น");
+  if(!confirm(message))return;
+  if(!confirm("ยืนยันอีกครั้ง: การลบข้อมูลไม่สามารถย้อนกลับได้ ต้องการลบจริงหรือไม่?"))return;
+  try{
+    await db.doc(path).delete();
+    alert("ลบข้อมูลเรียบร้อยแล้ว");
+  }catch(err){
+    alert("ลบข้อมูลไม่สำเร็จ ("+(err.code||err.message)+")");
+  }
+}
 function adm_a(){
   return`<div class="card"><h2>📝 สร้างประกาศ</h2><input id="at" placeholder="หัวข้อ"><textarea id="ab" rows="3" placeholder="รายละเอียด"></textarea><button onclick="addA()">โพสต์</button></div>
-   ${S.ann.map(a=>`<div class="card"><b>${e(a.title)}</b> <button class="g sm" onclick="confirmDeleteDoc('announcements/${a.id}','ยืนยันลบประกาศนี้?')">ลบ</button><br>${e(a.body)}</div>`).join("")}`;
+   ${S.ann.map(a=>`<div class="card"><b>${e(a.title)}</b> <button class="g sm" onclick="confirmDeleteDoc('announcements/${a.id}','ต้องการลบประกาศนี้หรือไม่?')">ลบ</button><br>${e(a.body)}</div>`).join("")}`;
 }
 async function addA(){
   const title=$("#at")?.value.trim(),body=$("#ab")?.value.trim();
@@ -1907,6 +2003,12 @@ function roster(){
    <textarea id="bulk" rows="5" placeholder="เช่น เด็กชายสมชาย ใจดี ม.1/1"></textarea>
    <button id="bulkBtn" onclick="addBulk()">เพิ่มเข้าสี</button></div>
    <div class="card"><h2 id="rosterTitle">👥 รายชื่อ (อยู่ในสี ${T().length}/${activeMembers().length})</h2>
+   <div id="rosterSum" class="pay-sum"></div>
+   <div class="pay-chips" id="rosterChips">
+    <button class="pay-chip g" data-rf="all" onclick="setRosterReg('all')">ทั้งหมด</button>
+    <button class="pay-chip g" data-rf="reg" onclick="setRosterReg('reg')">✓ สมัครแล้ว</button>
+    <button class="pay-chip g" data-rf="not" onclick="setRosterReg('not')">ยังไม่สมัคร</button>
+   </div>
    <input id="qrq" placeholder="ค้นหารายชื่อหรือชั้น" value="${e(rosterQ)}" oninput="rosterQ=this.value;renderRosterList()">
    <div class="roster-bulkbar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:4px 0 12px;border:1px solid var(--bd);border-radius:12px;background:rgba(250,204,21,.06)">
     <label style="display:inline-flex;align-items:center;gap:7px;margin:0;cursor:pointer;flex:1 1 190px"><input id="selectAllRoster" type="checkbox" style="width:18px;height:18px;margin:0;accent-color:#facc15" onchange="toggleVisibleRoster(this.checked)"> เลือกทั้งหมดในผลค้นหา</label>
@@ -1916,8 +2018,12 @@ function roster(){
    </div>
    <div id="rosterList" style="display:grid;gap:10px;margin-top:8px"></div></div>`+(setTimeout(renderRosterList,0),"");
 }
+function rosterVisible(){
+  return activeMembers().filter(m=>matchSearch(m,rosterQ)&&(rosterReg==="all"||(rosterReg==="reg")===!!m.pass));
+}
+function setRosterReg(v){rosterReg=v;renderRosterList()}
 function updateRosterBulkControls(){
-  const visible=activeMembers().filter(m=>matchSearch(m,rosterQ));
+  const visible=rosterVisible();
   const count=$("#rosterSelectedCount"),btn=$("#deleteSelectedRoster"),all=$("#selectAllRoster");
   if(count)count.textContent=`เลือกแล้ว ${selectedRosterIds.size} คน`;
   if(btn)btn.disabled=!adm||selectedRosterIds.size===0;
@@ -1935,7 +2041,7 @@ function setRosterSelected(id,checked){
 }
 function toggleVisibleRoster(checked){
   if(!adm)return;
-  activeMembers().filter(m=>matchSearch(m,rosterQ)).forEach(m=>checked?selectedRosterIds.add(m.id):selectedRosterIds.delete(m.id));
+  rosterVisible().forEach(m=>checked?selectedRosterIds.add(m.id):selectedRosterIds.delete(m.id));
   renderRosterList();
 }
 function clearRosterSelection(){selectedRosterIds.clear();renderRosterList();}
@@ -1945,7 +2051,9 @@ async function deleteSelectedRoster(){
   if(!ids.length){selectedRosterIds.clear();renderRosterList();return alert("กรุณาเลือกรายชื่อที่ต้องการลบก่อน");}
   const names=ids.map(id=>{const m=S.members.find(x=>x.id===id);return m?`${m.first||""} ${m.last||""}`.trim():id;});
   const preview=names.slice(0,5).join("\n")+(names.length>5?`\nและอีก ${names.length-5} คน`:"");
-  if(!confirm(`ยืนยันลบรายชื่อ ${ids.length} คน?\n\n${preview}\n\nระบบจะลบข้อมูลสมาชิก ยอดชำระ การเช็คชื่อ และประวัติรับข้าวที่เชื่อมกับรายชื่อเหล่านี้ด้วย`))return;
+  const deleteSummary=`ยืนยันลบรายชื่อ ${ids.length} คน?\n\n${preview}\n\nระบบจะลบข้อมูลสมาชิก ยอดชำระ การเช็คชื่อ และประวัติรับข้าวที่เชื่อมกับรายชื่อเหล่านี้ด้วย`;
+  if(!confirm(deleteSummary))return;
+  if(!confirm("ยืนยันอีกครั้ง: ต้องการลบรายชื่อและข้อมูลที่เกี่ยวข้องทั้งหมดจริงหรือไม่? การลบไม่สามารถย้อนกลับได้"))return;
   const btn=$("#deleteSelectedRoster");if(btn){btn.disabled=true;btn.textContent="กำลังลบ...";}
   try{
     const paths=new Set();
@@ -2018,7 +2126,17 @@ async function saveRosterMember(id){
 function renderRosterList(){
   const el=$("#rosterList");if(!el)return;
   const title=$("#rosterTitle");if(title)title.textContent=`👥 รายชื่อ (อยู่ในสี ${T().length}/${activeMembers().length})`;
-  const list=activeMembers().filter(m=>matchSearch(m,rosterQ));
+  const list=rosterVisible();
+  const allM=activeMembers(),regN=allM.filter(m=>m.pass).length,notN=allM.length-regN;
+  const rs=$("#rosterSum");
+  if(rs){
+    const pc=Math.round(regN/Math.max(allM.length,1)*100);
+    rs.innerHTML=`<div class="pay-tile t-ok"><b>${regN}</b><small>สมัครแล้ว (คน)</small></div>
+      <div class="pay-tile t-due"><b>${notN}</b><small>ยังไม่สมัคร (คน)</small></div>
+      <div class="pay-tile"><b>${allM.length}</b><small>ทั้งหมด (คน)</small></div>
+      <div class="pay-tile pay-total"><small>สมัครแล้ว ${pc}% (${regN}/${allM.length} คน)</small><div class="pay-bar"><i style="width:${pc}%"></i></div></div>`;
+  }
+  document.querySelectorAll("#rosterChips .pay-chip").forEach(c=>c.classList.toggle("on",(c.dataset.rf==="not"?"not":c.dataset.rf)===rosterReg));
   const prefixes=["","เด็กชาย","เด็กหญิง","นาย","นางสาว","นาง","ด.ช.","ด.ญ."];
   el.innerHTML=list.map(m=>{
     const statusTxt=m.pass?"สมัครแล้ว":"ยังไม่สมัคร";
@@ -2036,11 +2154,11 @@ function renderRosterList(){
     }
     return`<div style="border:1px solid var(--bd);border-radius:14px;padding:12px 14px;background:rgba(212,175,55,.04);display:flex;align-items:center;gap:12px;flex-wrap:wrap">
      <input type="checkbox" ${checked} aria-label="เลือกลบ ${e(m.first)} ${e(m.last)}" onchange="setRosterSelected('${m.id}',this.checked)" style="width:19px;height:19px;flex:none;margin:0;accent-color:#facc15;cursor:pointer">
-     <div style="flex:1 1 180px;min-width:0"><div style="font-weight:700">${e(m.first)} ${e(m.last)}</div><div class="mu">${e(m.grade||"-")} • ${statusTxt}</div></div>
+     <div style="flex:1 1 180px;min-width:0"><div style="font-weight:700">${e(m.first)} ${e(m.last)}</div><div class="mu">${e(m.grade||"-")} <span class="reg-badge ${m.pass?"ok":"no"}">${statusTxt}</span></div></div>
      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <button class="sm ${m.team?"on":"g"}" style="white-space:nowrap" onclick="team('${m.id}',${!m.team})">${m.team?"อยู่ในสี ✓":"+ เข้าสี"}</button>
       <button class="sm g" style="white-space:nowrap" onclick="editRosterMember('${m.id}')">✏️ แก้ไข</button>
-      <button class="sm g" style="white-space:nowrap" onclick="confirmDeleteDoc('members/${m.id}','ยืนยันลบรายชื่อ ${e(m.first)} ${e(m.last)} หรือไม่?')">ลบ</button>
+      <button class="sm g" style="white-space:nowrap" onclick="confirmDeleteDoc('members/${m.id}','ต้องการลบรายชื่อ ${e(m.first)} ${e(m.last)} หรือไม่?')">ลบ</button>
      </div>
     </div>`;
   }).join("")||`<div class="mu" style="text-align:center;padding:12px">ยังไม่มีรายชื่อ</div>`;
@@ -2059,51 +2177,44 @@ async function saveCfg(){
   alert("บันทึกการตั้งค่าแล้ว");
 }
 
-let mealHistoryQ="", mealHistoryFilter="ทั้งหมด";
-function getClaimMember(claimKey){
-  return S.members.find(m=>String(claimKey).endsWith("_"+String(m.id)))||null;
-}
-function renderMealHistoryRows(){
-  const root=$("#mealHistoryRows");if(!root)return;
-  const rows=Object.entries(S.claims||{}).map(([key,data])=>{
-    const member=getClaimMember(key);
-    const mealName=data?.meal||key.slice(0,key.lastIndexOf("_"));
-    return {key,member,meal:mealName,ts:Number(data?.ts)||0};
-  }).filter(item=>{
-    if(mealHistoryFilter!=="ทั้งหมด"&&item.meal!==mealHistoryFilter)return false;
-    const text=[item.member?.first,item.member?.last,item.member?.grade,item.meal].join(" ").toLowerCase();
-    return text.includes(mealHistoryQ.trim().toLowerCase());
-  }).sort((a,b)=>b.ts-a.ts);
-  const summary=$("#mealHistorySummary");
-  if(summary)summary.textContent=`พบ ${rows.length} รายการ · รับข้าวแล้วทั้งหมด ${Object.keys(S.claims||{}).length} รายการ`;
-  root.innerHTML=rows.length?rows.map((item,index)=>{
-    const name=item.member?`${item.member.first||""} ${item.member.last||""}`.trim():"ไม่พบข้อมูลสมาชิก";
-    const date=item.ts?new Date(item.ts).toLocaleString("th-TH",{dateStyle:"medium",timeStyle:"short"}):"ไม่ระบุเวลา";
-    return `<div class="card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <div class="pay-number" style="flex:none">${index+1}</div>
-      <div style="flex:1 1 180px;min-width:0">
-       <div style="font-weight:700">${e(name)}</div>
-       <div class="mu">${e(item.member?.grade||"-")} · ${e(item.meal)}</div>
-       <div class="mu" style="font-size:.85rem">🕒 ${e(date)}</div>
-      </div>
-      <span class="pill" style="color:#4ade80;border-color:rgba(74,222,128,.35)">✓ รับแล้ว</span>
-     </div>`;
-  }).join(""):`<div class="card mu" style="text-align:center">ยังไม่พบประวัติการรับข้าว</div>`;
-}
+let mealHistorySearch="";
 function mealHistory(){
-  const options=["ทั้งหมด",...new Set(Object.values(S.claims||{}).map(c=>c?.meal).filter(Boolean))];
+  if(!adm)return `<div class="card">หน้านี้สำหรับแอดมินเท่านั้น</div>`;
+  const q=mealHistorySearch.trim().toLowerCase();
+  const rows=Object.entries(S.claims||{}).map(([key,data])=>{
+    const id=key.slice(key.lastIndexOf("_")+1);
+    const member=S.members.find(m=>String(m.id)===id);
+    const mealName=data?.meal||key.slice(0,key.lastIndexOf("_"));
+    return {key,id,member,meal:mealName,ts:Number(data?.ts)||0};
+  }).filter(x=>{
+    if(!x.member)return false;
+    return [x.member.first,x.member.last,x.member.grade,x.meal].join(" ").toLowerCase().includes(q);
+  }).sort((a,b)=>b.ts-a.ts);
+  const mealsCount=Object.keys(S.claims||{}).length;
   return `<div class="card">
-    <h2>🍚 ประวัตินักเรียนที่รับข้าวแล้ว</h2>
-    <p class="mu">แสดงข้อมูลจากประวัติการสแกนรับข้าวใน Firebase แบบเรียลไทม์</p>
-    <div class="row">
-      <input id="mealHistorySearch" placeholder="ค้นหาชื่อ นามสกุล หรือชั้น" value="${e(mealHistoryQ)}" oninput="mealHistoryQ=this.value;renderMealHistoryRows()">
-      <select id="mealHistoryFilter" onchange="mealHistoryFilter=this.value;renderMealHistoryRows()">
-       ${options.map(x=>`<option value="${e(x)}" ${x===mealHistoryFilter?"selected":""}>${e(x)}</option>`).join("")}
-      </select>
+    <h2>🍚 ประวัตินักเรียนที่สแกนรับข้าวแล้ว</h2>
+    <p class="mu">ข้อมูลจากประวัติการสแกนรับข้าวใน Firebase</p>
+    <input placeholder="ค้นหาชื่อ นามสกุล ชั้น หรือมื้ออาหาร" value="${e(mealHistorySearch)}" oninput="mealHistorySearch=this.value;draw()">
+    <div class="pay-grid" style="margin:12px 0">
+      <div class="pay-tile t-ok"><b>${mealsCount}</b><small>ประวัติรับข้าวทั้งหมด (รายการ)</small></div>
+      <div class="pay-tile"><b>${rows.length}</b><small>รายการที่พบ</small></div>
     </div>
-    <div id="mealHistorySummary" class="mu" style="margin:10px 0"></div>
-    <div id="mealHistoryRows" style="display:grid;gap:9px"></div>
-   </div>${setTimeout(renderMealHistoryRows,0),""}`;
+    <div style="display:grid;gap:9px">
+    ${rows.length?rows.map((x,i)=>{
+      const name=`${x.member.first||""} ${x.member.last||""}`.trim();
+      const date=x.ts?new Date(x.ts).toLocaleString("th-TH",{dateStyle:"medium",timeStyle:"short"}):"ไม่ระบุเวลา";
+      return `<div class="card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0">
+        <div class="pay-number" style="flex:none">${i+1}</div>
+        <div style="flex:1 1 180px;min-width:0">
+          <b>${e(name)}</b>
+          <div class="mu">${e(x.member.grade||"-")} · ${e(x.meal)}</div>
+          <div class="mu" style="font-size:.88rem">🕒 ${e(date)}</div>
+        </div>
+        <span class="pill" style="color:#4ade80">✓ รับแล้ว</span>
+      </div>`;
+    }).join(""):`<div class="mu" style="text-align:center;padding:18px">ยังไม่พบประวัติการรับข้าว</div>`}
+    </div>
+  </div>`;
 }
 
 let meal="", claiming=false, lastScannedId="", lastScannedAt=0, framesChecked=0, barcodeDetector=null;
