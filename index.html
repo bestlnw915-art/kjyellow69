@@ -1510,7 +1510,7 @@ async function login(){
 }
 function logout(){adminPending=null;me=null;isAdmin=false;adm=false;authMode="login";claimsLoaded=false;knownMyClaims=new Set();watchStudentRequests();save("yid","");save("yadm","");draw()}
 const ADM="ed9b514ec5b502e5fbe7f183b19f25074363eb186fef2d356733d44614ec79dd";
-const EMAILJS={service:"YOUR_SERVICE_ID",template:"YOUR_TEMPLATE_ID",key:"YOUR_PUBLIC_KEY"}; // ใส่ค่าจาก emailjs.com (ดูวิธีตั้งค่าในไฟล์คำอธิบาย)
+const EMAILJS={service:"service_qtiew69",template:"template_zesk8hm",key:"Fz178Pyf9-_VaieD8"}; // ใส่ค่าจาก emailjs.com (ดูวิธีตั้งค่าในไฟล์คำอธิบาย)
 let adminPending=null,adminLastSend=0;
 async function adminLogin(){
   if(adminPending&&Date.now()-adminLastSend<60000){msg="ส่ง PIN ใหม่ได้ทุก 60 วินาที";return auth()}
