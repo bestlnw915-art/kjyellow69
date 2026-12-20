@@ -630,6 +630,15 @@ body.logged-out #app{max-width:900px}
 .reg-badge{display:inline-block;margin-left:6px;padding:1px 10px;border-radius:99px;font-size:.74rem;font-weight:700;border:1px solid currentColor;vertical-align:1px}
 .reg-badge.ok{color:#6ee7a0;background:rgba(74,222,128,.1)}.reg-badge.no{color:#ff7b8f;background:rgba(251,113,133,.1)}
 </style>
+<style id="match-css">
+.m-date{margin:16px 2px 2px;font:600 1rem "Mitr",sans-serif;color:var(--gold-light,#ffe27a)}
+.m-pills{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.m-time{margin-bottom:8px}.m-round{background:rgba(255,255,255,.08)!important;color:inherit!important;border:1px solid var(--bd)}
+.match-card.m-yel{box-shadow:inset 4px 0 0 #ffd60a}
+.score.t-yel{color:#ffd60a;text-shadow:0 0 12px rgba(255,214,10,.45)}
+.m-notes{margin-top:16px;padding:12px 14px;border:1px dashed rgba(212,175,55,.5);border-radius:14px;background:rgba(212,175,55,.06);font-size:.9rem}
+.m-notes ol{margin:8px 0 0;padding-left:20px;line-height:1.7}
+</style>
 </head><body>
 <audio id="bgm" loop preload="metadata"></audio>
 <header class="site-header">
@@ -1331,14 +1340,17 @@ function captureFormDraft(root){
 function restoreFormDraft(root,draft){
   if(!root||!draft)return;
   const controls=[...root.querySelectorAll("input,textarea,select")];
+  const sameShape=controls.length===draft.fields.length;
   draft.fields.forEach((saved,index)=>{
+    // ช่องที่ไม่มี id กู้คืนตามลำดับได้เฉพาะเมื่อโครงหน้าเท่าเดิม (ไม่งั้นค่าจะไปทับช่องอื่น เช่น ฟอร์มแก้ไข)
+    if(!saved.id&&!sameShape)return;
     let el=saved.id?controls.find(item=>item.id===saved.id):controls[index];
     if(!el||el.type==="file")return;
     if(el.type==="checkbox"||el.type==="radio")el.checked=saved.checked;
     else if(saved.value!==null&&saved.value!==undefined)el.value=saved.value;
     if(el.tagName==="SELECT"&&saved.selectedIndex!==null&&el.value==="")el.selectedIndex=saved.selectedIndex;
   });
-  let active=draft.activeId?controls.find(item=>item.id===draft.activeId):controls[draft.activeIndex];
+  let active=draft.activeId?controls.find(item=>item.id===draft.activeId):(sameShape?controls[draft.activeIndex]:null);
   if(active){
     try{active.focus({preventScroll:true});}catch(_){try{active.focus();}catch(__){}}
     if(draft.selection&&typeof active.setSelectionRange==="function")
@@ -1470,7 +1482,7 @@ function auth(banner=""){
       <label for="p">รหัสผ่าน</label>
       <input id="p" type="password" placeholder="${authMode=="reg"?"ตั้งรหัสผ่านอย่างน้อย 4 ตัว":"กรอกรหัสผ่าน"}" autocomplete="${authMode=="reg"?"new-password":"current-password"}">
       ${authMode=="admin"&&typeof adminPending!=="undefined"&&adminPending?'<label for="pin">PIN 6 หลัก (ส่งไปอีเมลเจ้าของเว็บ)</label><input id="pin" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••"><button class="g" onclick="adminLogin()">ส่ง PIN ใหม่</button>':""}
-      ${authMode=="reg"?'<p class="mu">❗: ตั้งรหัสผ่านที่จำได้ และไม่ควรบอกรหัสผ่านให้ผู้อื่น</p>':""}
+      ${authMode=="reg"?'<p class="mu">ตั้งรหัสผ่านที่จำได้ และไม่ควรบอกรหัสผ่านให้ผู้อื่น</p>':""}
       <div class="no" role="alert">${e(msg)}</div>
       <button onclick="${action}">${label}</button>
       ${authMode!="login"?`<button class="g" onclick="authMode='login';msg='';draw()">← กลับหน้าเข้าสู่ระบบ</button>`:`<button class="g" onclick="authMode='reg';msg='';draw()">ยังไม่มีบัญชี? สมัครสมาชิก</button><button class="g" onclick="authMode='admin';msg='';draw()">🔧 เข้าสู่ระบบแอดมิน</button>`}
@@ -1593,23 +1605,104 @@ function home(){
   <section class="kpi-grid" aria-label="สถิติคณะสี"><div class="kpi-card"><div class="kpi-icon">👥</div><div><small>สมาชิกคณะสี</small><strong>${teamMembers.length}</strong></div></div><div class="kpi-card"><div class="kpi-icon">฿</div><div><small>ชำระเงินครบแล้ว</small><strong>${paidCount}<small style="display:inline;color:#92979c;font-size:.78rem"> / ${teamMembers.length} คน</small></strong></div></div><div class="kpi-card"><div class="kpi-icon">✓</div><div><small>มาเช็คชื่อวันนี้</small><strong>${todayCount}<small style="display:inline;color:#92979c;font-size:.78rem"> / ${teamMembers.length} คน</small></strong></div></div></section>
   <section class="home-columns"><div class="content-panel"><div class="panel-heading"><h3>📢 ประกาศล่าสุด</h3><span class="pill">${S.ann.length} รายการ</span></div>${announceHtml}</div><div style="display:grid;gap:16px;min-width:0"><div class="content-panel"><h3>👤 สถานะของฉัน</h3>${profile}</div><div class="content-panel"><div class="panel-heading"><h3>🏆 การแข่งขันล่าสุด</h3><button class="g sm" onclick="tab='matches';draw()">ดูทั้งหมด</button></div>${matchHtml}</div></div></section>`;
 }
+// ===== ตารางแข่งขันกีฬาภายใน โรงเรียนโคกเจริญวิทยา ปีการศึกษา 2569 (ไม่รวมผู้ตัดสิน) =====
+const SCHEDULE=(()=>{
+  const Y="สีเหลือง",P="สีชมพู",O="สีแสด",G="สีเขียว",T="ม.ต้น",U="ม.ปลาย",TU="ม.ต้น + ม.ปลาย";
+  const R1="รอบแรก",RS="รอบรองชนะเลิศ",R3="ชิงที่ 3",RF="ชิงชนะเลิศ",D={22:"2026-12-22",24:"2026-12-24",25:"2026-12-25"};
+  const L=(w,n)=>`ผู้${w}คู่ที่ ${n}`,out=[];
+  const add=(sport,code,rows)=>rows.forEach(r=>{const[dd,tm,lv,g,rd,pair,a,b,note]=r;
+    out.push({id:`seed_${code}_${String(pair).padStart(2,"0")}`,sport,time:D[dd]+(tm?"T"+tm:""),level:lv,gender:g,round:rd,pair,a,b,note:note||"",sa:0,sb:0,status:"ยังไม่แข่ง"})});
+  const AB="หลังพักกลางวัน";
+  add("บาสเกตบอล 3x3","bb",[[24,"13:00",TU,"ชาย",R1,1,P,Y],[24,"13:50",TU,"ชาย",R1,2,G,O],[24,"14:00",TU,"ชาย",R3,7,L("แพ้",1),L("แพ้",2)],[24,"15:00",TU,"ชาย",RF,10,L("ชนะ",1),L("ชนะ",2)]]);
+  add("เปตอง","pt",[
+    [22,"",T,"ชาย เดี่ยว",RS,1,Y,P],[22,"",T,"ชาย เดี่ยว",RS,2,O,G],[22,"",T,"หญิง เดี่ยว",RS,3,G,Y],[22,"",T,"หญิง เดี่ยว",RS,4,P,O],
+    [24,"",U,"ชาย เดี่ยว",RS,5,O,P],[24,"",U,"ชาย เดี่ยว",RS,6,Y,G],[24,"",U,"หญิง เดี่ยว",RS,7,G,Y],[24,"",U,"หญิง เดี่ยว",RS,8,P,O],
+    [24,"",T,"ทีมผสม",RS,9,Y,G],[24,"",T,"ทีมผสม",RS,10,O,P],[24,"",U,"ทีมผสม",RS,11,O,P,AB],[24,"",U,"ทีมผสม",RS,12,Y,G],
+    [24,"",T,"ชาย เดี่ยว",R3,13,L("แพ้",1),L("แพ้",2)],[24,"",T,"หญิง เดี่ยว",R3,14,L("แพ้",3),L("แพ้",4)],[24,"",U,"ชาย เดี่ยว",R3,15,L("แพ้",5),L("แพ้",6)],
+    [24,"",U,"หญิง เดี่ยว",R3,16,L("แพ้",7),L("แพ้",8)],[24,"",T,"ทีมผสม",R3,17,L("แพ้",9),L("แพ้",10)],[24,"",U,"ทีมผสม",R3,18,L("แพ้",11),L("แพ้",12)],
+    [25,"09:30",T,"ชาย เดี่ยว",RF,19,L("ชนะ",1),L("ชนะ",2)],[25,"",T,"หญิง เดี่ยว",RF,20,L("ชนะ",3),L("ชนะ",4)],[25,"",U,"ชาย เดี่ยว",RF,21,L("ชนะ",5),L("ชนะ",6),AB],
+    [25,"",U,"หญิง เดี่ยว",RF,22,L("ชนะ",7),L("ชนะ",8)],[25,"",T,"ทีมผสม",RF,23,L("ชนะ",9),L("ชนะ",10)],[25,"",U,"ทีมผสม",RF,24,L("ชนะ",11),L("ชนะ",12)]]);
+  add("เซปักตะกร้อ","sp",[
+    [22,"13:00",U,"ชาย",R1,1,Y,P],[22,"13:40",U,"ชาย",R1,2,O,G],[22,"14:30",TU,"หญิง",R1,3,P,Y],[22,"15:10",TU,"หญิง",R1,4,G,O],
+    [24,"09:40",T,"ชาย",R1,5,O,G],[24,"10:30",T,"ชาย",R1,6,Y,P],[24,"11:20",U,"ชาย",R3,7,L("แพ้",1),L("แพ้",2)],[24,"13:00",TU,"หญิง",R3,8,L("แพ้",3),L("แพ้",4),AB],
+    [24,"13:40",T,"ชาย",R3,9,L("แพ้",5),L("แพ้",6)],[24,"14:30",U,"ชาย",RF,10,L("ชนะ",1),L("ชนะ",2)],[25,"10:00",TU,"หญิง",RF,11,L("ชนะ",3),L("ชนะ",4)],[25,"10:40",T,"ชาย",RF,12,L("ชนะ",5),L("ชนะ",6)]]);
+  add("วอลเลย์บอล","vb",[
+    [22,"13:00",T,"หญิง",R1,1,G,O],[22,"13:40",T,"หญิง",R1,2,P,Y],[22,"14:30",U,"หญิง",R1,3,G,Y],[22,"15:10",U,"หญิง",R1,4,O,P],
+    [24,"09:40",T,"ชาย",R1,5,G,P],[24,"10:30",T,"ชาย",R1,6,Y,O],[24,"11:10",U,"ชาย",R1,7,P,O],[24,"11:40",U,"ชาย",R1,8,Y,G],
+    [24,"13:00",T,"หญิง",R3,9,L("แพ้",1),L("แพ้",2),AB],[24,"13:40",U,"หญิง",R3,10,L("แพ้",3),L("แพ้",4)],[24,"14:30",T,"ชาย",R3,11,L("แพ้",5),L("แพ้",6)],[24,"15:10",U,"ชาย",R3,12,L("แพ้",7),L("แพ้",8)],
+    [25,"10:00",T,"หญิง",RF,13,L("ชนะ",1),L("ชนะ",2)],[25,"10:40",U,"หญิง",RF,14,L("ชนะ",3),L("ชนะ",4)],[25,"11:30",T,"ชาย",RF,15,L("ชนะ",5),L("ชนะ",6)],[25,"13:20",U,"ชาย",RF,16,L("ชนะ",7),L("ชนะ",8)]]);
+  const C="09.40 น. เป็นต้นไป";
+  add("ฟุตบอล","fb",[
+    [22,"13:00",T,"ชาย",R1,1,O,P],[22,"13:50",T,"ชาย",R1,2,G,Y],[22,"14:40",U,"ชาย",R1,3,O,G],
+    [24,"09:40",U,"ชาย",R1,4,P,Y,C],[24,"09:40",TU,"หญิง",R1,5,O,P,C],[24,"09:40",TU,"หญิง",R1,6,Y,G,C],
+    [24,"09:40",T,"ชาย",R3,7,L("แพ้",1),L("แพ้",2),C],[24,"09:40",U,"ชาย",R3,8,L("แพ้",3),L("แพ้",4),C],[24,"09:40",TU,"หญิง",R3,9,L("แพ้",5),L("แพ้",6),C],
+    [24,"10:00",T,"ชาย",RF,10,L("ชนะ",1),L("ชนะ",2)],[24,"10:40",TU,"หญิง",RF,11,L("ชนะ",3),L("ชนะ",4)],[25,"13:30",U,"ชาย",RF,12,L("ชนะ",5),L("ชนะ",6)]]);
+  return out;
+})();
+const RULE_COMMON=["ใช้กฎกติกาของกรมพลศึกษา (สอบถามข้อสงสัยจากครูผู้ควบคุมการแข่งขัน)","มาทำการแข่งขันตามเวลาที่กำหนด ถ้ามีการเปลี่ยนแปลงจะแจ้งให้ทราบล่วงหน้าก่อน 1 วัน","ทีมใดหรือผู้เล่นก่อเหตุทะเลาะวิวาทจะต้องถูกดำเนินการตามกฎระเบียบของโรงเรียน","การยื่นประท้วงต้องยื่นต่อคณะกรรมการจัดการแข่งขันทันทีหลังการแข่งขันสิ้นสุดลง 30 นาที"];
+const SPORT_NOTES={
+  "บาสเกตบอล 3x3":["ใช้กฎกติกาของกรมพลศึกษา (สอบถามข้อสงสัยจากครูผู้ควบคุมการแข่งขัน)","ทีมผสม ผู้ลงแข่งขันต้องประกอบด้วย ชาย ม.ต้น 1 คน ม.ปลาย 2 คน","เวลาการแข่งขันอาจปรับเปลี่ยนได้ตามความเหมาะสม"],
+  "เปตอง":["คู่แรกเริ่มแข่งขันเวลา 09.40 น. (วันที่ 22 และ 24 ธ.ค.) และ 09.30 น. (วันที่ 25 ธ.ค.) วันเวลาอาจเปลี่ยนแปลงได้ตามความเหมาะสม",...RULE_COMMON],
+  "เซปักตะกร้อ":["ใช้กฎกติกาของกรมพลศึกษา (สอบถามข้อสงสัยจากครูผู้ควบคุมการแข่งขัน)","ผลการแข่งขัน แพ้-ชนะ 2 ใน 3 เกม เซตละ 15 คะแนน แต้มเท่ากัน 14-14 ดิวถึง 17 แต้ม","ตารางการแข่งขันอาจจะมีการเปลี่ยนแปลงตามความเหมาะสม"],
+  "วอลเลย์บอล":["ใช้กฎกติกาของกรมพลศึกษา (สอบถามข้อสงสัยจากครูผู้ควบคุมการแข่งขัน)","ผลแพ้ชนะกัน 2 ใน 3 เซต แต่ละเซตมี 25 คะแนน ดิวส์คู่ให้ห่างกัน 2 แต้ม","ในเซตตัดสิน แข่งขัน 15 คะแนน ดิวส์คู่ให้ห่างกัน 2 แต้ม","การแข่งขันจะดำเนินต่อเนื่องกันไปและอาจเปลี่ยนแปลงได้ตามความเหมาะสม","การตัดสินของคณะกรรมการถือเป็นเด็ดขาด"],
+  "ฟุตบอล":RULE_COMMON
+};
+let mfSport="all",mfYellow=false;
+function setMF(v){mfSport=v;draw()}
+function toggleMFY(){mfYellow=!mfYellow;draw()}
+const isYel=x=>/เหลือง/.test((x.a||"")+(x.b||""));
+function fmtDay(t){const[y,m,d]=(t||"").slice(0,10).split("-").map(Number);if(!y)return"ยังไม่ระบุวันที่";return new Date(y,m-1,d).toLocaleDateString("th-TH",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
+function fmtTime(t){const x=(t||"").slice(11,16);return x?x.replace(":",".")+" น.":""}
+const matchPass=x=>(mfSport==="all"||x.sport===mfSport)&&(!mfYellow||isYel(x));
+const matchSort=(a,b)=>{
+  const da=(a.time||"").slice(0,10),dbb=(b.time||"").slice(0,10);if(da!==dbb)return da.localeCompare(dbb);
+  const ta=(a.time||"").slice(11,16)||"99:99",tb=(b.time||"").slice(11,16)||"99:99";if(ta!==tb)return ta.localeCompare(tb);
+  if((a.sport||"")!==(b.sport||""))return(a.sport||"").localeCompare(b.sport||"");
+  return(+a.pair||999)-(+b.pair||999);
+};
+const matchView=()=>S.matches.filter(matchPass).slice().sort(matchSort);
+function matchFilterBar(){
+  const sports=[...new Set(S.matches.map(x=>x.sport).filter(Boolean))];
+  const chip=(label,on,fn)=>`<button class="pay-chip ${on?"on":"g"}" onclick="${fn}">${label}</button>`;
+  return`<div class="pay-chips">${chip("ทั้งหมด",mfSport==="all","setMF('all')")}${sports.map(x=>chip(e(x),mfSport===x,`setMF('${e(x)}')`)).join("")}${chip("⭐ เฉพาะสีเหลือง",mfYellow,"toggleMFY()")}</div>`;
+}
+async function importSchedule(){
+  if(!adm)return;
+  const have=new Set(S.matches.map(m=>m.id)),fresh=SCHEDULE.filter(r=>!have.has(r.id));
+  if(!fresh.length)return alert("นำเข้าตารางแข่งครบแล้ว ไม่มีรายการใหม่");
+  if(!confirm(`นำเข้า ${fresh.length} คู่ใหม่ (ข้าม ${SCHEDULE.length-fresh.length} คู่ที่มีอยู่แล้ว)?`))return;
+  try{
+    for(let i=0;i<fresh.length;i+=400){const b=db.batch();fresh.slice(i,i+400).forEach(r=>{const{id,...d}=r;b.set(db.doc("matches/"+id),d)});await b.commit()}
+    alert("นำเข้าแล้ว "+fresh.length+" คู่");
+  }catch(err){alert("นำเข้าไม่สำเร็จ: "+(err.code||err.message))}
+}
+async function deleteSeeded(){
+  if(!adm)return;
+  const ids=S.matches.map(m=>m.id).filter(id=>id.startsWith("seed_"));
+  if(!ids.length)return alert("ไม่มีรายการที่นำเข้าไว้");
+  if(!confirm(`ลบรายการที่นำเข้า ${ids.length} คู่ (รวมคะแนนที่กรอกไว้)? รายการที่เพิ่มเองจะไม่ถูกลบ`))return;
+  try{for(let i=0;i<ids.length;i+=400){const b=db.batch();ids.slice(i,i+400).forEach(id=>b.delete(db.doc("matches/"+id)));await b.commit()}}
+  catch(err){alert("ลบไม่สำเร็จ: "+(err.code||err.message))}
+}
 function matches(){
-  return`<div class="card"><h2>🏆 การแข่งขัน</h2><div style="display:grid;gap:10px;margin-top:8px">${S.matches.map(x=>{
-    const meta=[x.level,x.gender].filter(Boolean).join(" · ");
-    return`<div class="card" style="margin:0;padding:12px 14px">
-     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
-      <span class="pill">${e(x.sport)}</span>
-      ${meta?`<span class="pill">${e(meta)}</span>`:""}
-      <span class="mu" style="margin-left:auto">${e(x.status||"")}</span>
-     </div>
-     ${x.time?`<div class="mu" style="margin-bottom:8px">${e(x.time)}</div>`:""}
+  const list=matchView();let last="";
+  const cards=list.map(x=>{
+    const day=fmtDay(x.time),head=day!==last?(last=day,`<div class="m-date">📅 ${e(day)}</div>`):"";
+    const meta=[x.level,x.gender].filter(Boolean).join(" · "),tm=fmtTime(x.time),yel=isYel(x);
+    return head+`<div class="card match-card ${yel?"m-yel":""}" style="margin:0;padding:12px 14px">
+     <div class="m-pills"><span class="pill">${e(x.sport)}</span>${meta?`<span class="pill">${e(meta)}</span>`:""}${x.round?`<span class="pill m-round">${e(x.round)}</span>`:""}
+      <span class="mu" style="margin-left:auto">${x.pair?"คู่ที่ "+e(x.pair)+" • ":""}${e(x.status||"")}</span></div>
+     ${tm||x.note?`<div class="mu m-time">${tm?"🕒 "+tm:""}${tm&&x.note?" • ":""}${e(x.note||"")}</div>`:""}
      <div class="match-teams">
-      <div class="score" style="font-size:1rem;word-break:break-word">${e(x.a)}</div>
+      <div class="score ${/เหลือง/.test(x.a||"")?"t-yel":""}" style="font-size:1rem;word-break:break-word">${e(x.a)}</div>
       <div class="match-score">${e(x.sa)} - ${e(x.sb)}</div>
-      <div class="score" style="font-size:1rem;word-break:break-word">${e(x.b)}</div>
-     </div>
-    </div>`;
-  }).join("")||'<p class="mu">ยังไม่มีรายการแข่ง</p>'}</div></div>`;
+      <div class="score ${/เหลือง/.test(x.b||"")?"t-yel":""}" style="font-size:1rem;word-break:break-word">${e(x.b)}</div>
+     </div></div>`;
+  }).join("");
+  const notes=SPORT_NOTES[mfSport];
+  return`<div class="card"><h2>🏆 การแข่งขัน</h2>${matchFilterBar()}<div class="mu">แสดง ${list.length} คู่</div>
+   <div style="display:grid;gap:10px;margin-top:8px">${cards||'<p class="mu">ยังไม่มีรายการแข่ง</p>'}</div>
+   ${notes?`<div class="m-notes"><b>📌 หมายเหตุ · ${e(mfSport)}</b><ol>${notes.map(n=>`<li>${e(n)}</li>`).join("")}</ol></div>`:""}</div>`;
 }
 
 function att_view(){
@@ -1771,7 +1864,9 @@ function payList(){
 }
 
 function adm_m(){
-  return`<div class="card"><h2>⚽ เพิ่มรายการแข่ง</h2>
+  return`<div class="card"><h2>📥 นำเข้าตารางแข่งขัน</h2><p class="mu">โปรแกรม 5 กีฬา (บาสเกตบอล 3x3, เปตอง, เซปักตะกร้อ, วอลเลย์บอล, ฟุตบอล) วันที่ 22–25 ธ.ค. 2569 รวม ${SCHEDULE.length} คู่ ไม่รวมผู้ตัดสิน • ไม่ทับรายการที่มีอยู่แล้ว</p>
+   <div class="row"><button onclick="importSchedule()">นำเข้าตารางแข่ง</button><button class="g" onclick="deleteSeeded()">ลบรายการที่นำเข้า</button></div></div>
+   <div class="card"><h2>⚽ เพิ่มรายการแข่ง</h2>
    <div class="row"><input id="ms" placeholder="กีฬา เช่น ฟุตบอล / วอลเลย์บอล"><input id="mt" type="datetime-local"></div>
    <div style="display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 10px">
     <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="lvJunior" style="width:auto;margin:0" checked> ม.ต้น</label>
@@ -1784,8 +1879,10 @@ function adm_m(){
     <input id="mgCustom" placeholder="ระบุประเภท เช่น คู่ผสม" style="display:none">
     <input id="ma" value="สีเหลือง"><input id="mb" placeholder="คู่แข่ง">
    </div>
+   <div class="row"><input id="mr" placeholder="รอบ เช่น รอบแรก"><input id="mp" type="number" placeholder="คู่ที่"></div>
    <button onclick="addM()">เพิ่ม</button></div>
-   ${S.matches.map(x=>{
+   <div class="card" style="padding:12px 14px"><h2>รายการทั้งหมด</h2>${matchFilterBar()}</div>
+   ${matchView().map(x=>{
     const meta=[x.level,x.gender].filter(Boolean).join(" · ");
     const isEdit=editingMatchId===x.id;
     const hasJ=(x.level||"").includes("ม.ต้น");
@@ -1793,6 +1890,7 @@ function adm_m(){
     const presetG=["ชาย","หญิง","ผสม","รวม/ไม่ระบุ"].includes(x.gender);
     return`<div class="card">
      <b>${e(x.sport)}</b>${meta?` <span class="pill">${e(meta)}</span>`:""} ${e(x.a)} vs ${e(x.b)}
+      <div class="mu">${e([fmtDay(x.time),fmtTime(x.time),x.round,x.pair?"คู่ที่ "+x.pair:"",x.note].filter(Boolean).join(" • "))}</div>
      <div class="row" style="margin-top:8px">
       <input type="number" value="${e(x.sa)}" onchange="upM('${x.id}','sa',+this.value)">
       <input type="number" value="${e(x.sb)}" onchange="upM('${x.id}','sb',+this.value)">
@@ -1814,6 +1912,7 @@ function adm_m(){
        <input id="egc_${x.id}" value="${!presetG?e(x.gender||""):""}" placeholder="ระบุประเภท" style="display:${!presetG?"block":"none"}">
        <input id="ea_${x.id}" value="${e(x.a||"สีเหลือง")}" placeholder="ทีม A"><input id="eb_${x.id}" value="${e(x.b||"")}" placeholder="คู่แข่ง">
       </div>
+      <div class="row"><input id="er_${x.id}" value="${e(x.round||"")}" placeholder="รอบ"><input id="ep_${x.id}" type="number" value="${e(x.pair||"")}" placeholder="คู่ที่"><input id="en_${x.id}" value="${e(x.note||"")}" placeholder="หมายเหตุ"></div>
       <div style="display:flex;gap:8px;margin-top:8px">
        <button class="sm" onclick="saveM('${x.id}')">บันทึกการแก้ไข</button>
        <button class="sm g" onclick="editingMatchId=null;draw()">ยกเลิก</button>
@@ -1829,7 +1928,9 @@ async function saveM(id){
   const level=picked.length?picked.join(" + "):"รวมทุกระดับชั้น";
   const rawG=$("#eg_"+id)?.value||"รวม/ไม่ระบุ";
   const gender=rawG==="custom"?(($("#egc_"+id)?.value||"").trim()||"รวม/ไม่ระบุ"):rawG;
-  await W("matches/"+id,{sport,time:$("#et_"+id)?.value||"",level,gender,a:($("#ea_"+id)?.value||"").trim()||"สีเหลือง",b:($("#eb_"+id)?.value||"").trim()});
+  const old=S.matches.find(m=>m.id===id)||{};const{id:_old,...rest}=old;
+  await W("matches/"+id,{...rest,sport,time:$("#et_"+id)?.value||old.time||"",level,gender,a:($("#ea_"+id)?.value||"").trim()||"สีเหลือง",b:($("#eb_"+id)?.value||"").trim(),
+    round:($("#er_"+id)?.value||"").trim(),pair:+($("#ep_"+id)?.value)||"",note:($("#en_"+id)?.value||"").trim()});
   editingMatchId=null;draw();
 }
 function addM(){
@@ -1838,7 +1939,7 @@ function addM(){
   const level=picked.length?picked.join(" + "):"รวมทุกระดับชั้น";
   const rawGender=v("mg");
   const gender=rawGender==="custom"?(v("mgCustom").trim()||"รวม/ไม่ระบุ"):rawGender;
-  W("matches/m"+Date.now(),{sport:v("ms").trim(),time:v("mt"),level,gender,a:v("ma").trim()||"สีเหลือง",b:v("mb").trim(),sa:0,sb:0,status:"ยังไม่แข่ง"});
+  W("matches/m"+Date.now(),{sport:v("ms").trim(),time:v("mt"),level,gender,a:v("ma").trim()||"สีเหลือง",b:v("mb").trim(),round:($("#mr")?.value||"").trim(),pair:+($("#mp")?.value)||"",note:"",sa:0,sb:0,status:"ยังไม่แข่ง"});
   $("#ms").value="";if($("#mgCustom"))$("#mgCustom").value="";
 }
 function upM(id,k,v){const m=S.matches.find(x=>x.id==id);if(!m)return;const{id:_,...d}=m;W("matches/"+id,{...d,[k]:v})}
