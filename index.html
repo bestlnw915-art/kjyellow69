@@ -2252,36 +2252,65 @@ let mealHistorySearch="";
 function mealHistory(){
   if(!adm)return `<div class="card">หน้านี้สำหรับแอดมินเท่านั้น</div>`;
   const q=mealHistorySearch.trim().toLowerCase();
-  const rows=Object.entries(S.claims||{}).map(([key,data])=>{
+  const records=Object.entries(S.claims||{}).map(([key,data])=>{
     const id=key.slice(key.lastIndexOf("_")+1);
     const member=S.members.find(m=>String(m.id)===id);
     const mealName=data?.meal||key.slice(0,key.lastIndexOf("_"));
     return {key,id,member,meal:mealName,ts:Number(data?.ts)||0};
-  }).filter(x=>{
-    if(!x.member)return false;
-    return [x.member.first,x.member.last,x.member.grade,x.meal].join(" ").toLowerCase().includes(q);
-  }).sort((a,b)=>b.ts-a.ts);
-  const mealsCount=Object.keys(S.claims||{}).length;
+  }).filter(x=>!!x.member);
+
+  // รวมประวัติด้วยชื่อ-นามสกุลที่เหมือนกัน แม้จะเป็นคนละรายการหรือรหัสสมาชิก
+  const peopleMap=new Map();
+  records.forEach(x=>{
+    const fullName=`${x.member.first||""} ${x.member.last||""}`.trim();
+    const normalizedName=fullName.replace(/\s+/g," ").toLowerCase();
+    // กรณีไม่มีชื่อ ให้แยกตามรหัสสมาชิกเพื่อไม่ให้ข้อมูลว่างถูกรวมกัน
+    const groupKey=normalizedName||`member:${x.id}`;
+    if(!peopleMap.has(groupKey)){
+      peopleMap.set(groupKey,{name:fullName||"ไม่ระบุชื่อ",claims:[],grades:new Set(),latestTs:0});
+    }
+    const person=peopleMap.get(groupKey);
+    person.claims.push(x);
+    if(x.member.grade)person.grades.add(x.member.grade);
+    person.latestTs=Math.max(person.latestTs,x.ts);
+  });
+
+  const people=[...peopleMap.values()].map(person=>({
+    ...person,
+    claims:person.claims.sort((a,b)=>b.ts-a.ts),
+    grades:[...person.grades]
+  })).filter(person=>{
+    if(!q)return true;
+    return [person.name,...person.grades,...person.claims.map(x=>x.meal)].join(" ").toLowerCase().includes(q);
+  }).sort((a,b)=>b.latestTs-a.latestTs);
+
+  const mealsCount=records.length;
   return `<div class="card">
     <h2>🍚 ประวัตินักเรียนที่สแกนรับข้าวแล้ว</h2>
-    <p class="mu">ข้อมูลจากประวัติการสแกนรับข้าวใน Firebase</p>
+    <p class="mu">รวมประวัติของนักเรียนชื่อเดียวกันไว้ในการ์ดเดียว</p>
     <input placeholder="ค้นหาชื่อ นามสกุล ชั้น หรือมื้ออาหาร" value="${e(mealHistorySearch)}" oninput="mealHistorySearch=this.value;draw()">
     <div class="pay-grid" style="margin:12px 0">
       <div class="pay-tile t-ok"><b>${mealsCount}</b><small>ประวัติรับข้าวทั้งหมด (รายการ)</small></div>
-      <div class="pay-tile"><b>${rows.length}</b><small>รายการที่พบ</small></div>
+      <div class="pay-tile"><b>${people.length}</b><small>นักเรียนที่พบ (คน)</small></div>
     </div>
     <div style="display:grid;gap:9px">
-    ${rows.length?rows.map((x,i)=>{
-      const name=`${x.member.first||""} ${x.member.last||""}`.trim();
-      const date=x.ts?new Date(x.ts).toLocaleString("th-TH",{dateStyle:"medium",timeStyle:"short"}):"ไม่ระบุเวลา";
-      return `<div class="card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0">
+    ${people.length?people.map((person,i)=>{
+      const gradeText=person.grades.length?person.grades.map(e).join(", "):"-";
+      const history=person.claims.map(x=>{
+        const date=x.ts?new Date(x.ts).toLocaleString("th-TH",{dateStyle:"medium",timeStyle:"short"}):"ไม่ระบุเวลา";
+        return `<div style="display:flex;gap:8px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--bd)">
+          <div><b style="color:var(--gold-light)">${e(x.meal)}</b><div class="mu" style="font-size:.88rem">🕒 ${e(date)}</div></div>
+          <span class="pill" style="color:#4ade80">✓ รับแล้ว</span>
+        </div>`;
+      }).join("");
+      return `<div class="card" style="display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:0">
         <div class="pay-number" style="flex:none">${i+1}</div>
         <div style="flex:1 1 180px;min-width:0">
-          <b>${e(name)}</b>
-          <div class="mu">${e(x.member.grade||"-")} · ${e(x.meal)}</div>
-          <div class="mu" style="font-size:.88rem">🕒 ${e(date)}</div>
+          <b>${e(person.name)}</b>
+          <div class="mu">${gradeText}</div>
+          <div class="mu" style="font-size:.88rem;margin:5px 0 2px">รับข้าวแล้ว ${person.claims.length} รายการ</div>
+          ${history}
         </div>
-        <span class="pill" style="color:#4ade80">✓ รับแล้ว</span>
       </div>`;
     }).join(""):`<div class="mu" style="text-align:center;padding:18px">ยังไม่พบประวัติการรับข้าว</div>`}
     </div>
