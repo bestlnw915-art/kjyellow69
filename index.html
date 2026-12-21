@@ -1558,36 +1558,6 @@ async function login(){
     msg="";draw();
   }catch(err){msg="เข้าสู่ระบบไม่ได้ ("+(err.code||err.message)+")";return auth()}
 }
-function logout(){adminPending=null;me=null;isAdmin=false;adm=false;authMode="login";claimsLoaded=false;knownMyClaims=new Set();watchStudentRequests();save("yid","");save("yadm","");draw()}
-const ADM="ed9b514ec5b502e5fbe7f183b19f25074363eb186fef2d356733d44614ec79dd";
-const EMAILJS={service:"service_qtiew69",template:"template_zesk8hm",key:"Fz178Pyf9-_VaieD8"}; // ใส่ค่าจาก emailjs.com (ดูวิธีตั้งค่าในไฟล์คำอธิบาย)
-let adminPending=null,adminLastSend=0;
-async function adminLogin(){
-  if(adminPending&&Date.now()-adminLastSend<60000){msg="ส่ง PIN ใหม่ได้ทุก 60 วินาที";return auth()}
-  const name=$("#f").value.trim(),pw=$("#p").value;
-  if(await sha(name+"|"+pw)!=ADM){msg="ชื่อหรือรหัสแอดมินไม่ถูกต้อง";adminPending=null;return auth()}
-  if(EMAILJS.service.startsWith("YOUR_")){msg="ยังไม่ได้ตั้งค่า EmailJS สำหรับส่ง PIN ไปอีเมล";return auth()}
-  const pin=String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,"0");
-  msg="กำลังส่ง PIN ไปยังอีเมลเจ้าของเว็บ...";auth();
-  try{
-    const r=await fetch("https://api.emailjs.com/api/v1.0/email/send",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({service_id:EMAILJS.service,template_id:EMAILJS.template,user_id:EMAILJS.key,
-      template_params:{pin,time:new Date().toLocaleString("th-TH"),expires:"5 นาที"}})});
-    if(!r.ok)throw new Error(await r.text());
-  }catch(err){msg="ส่งอีเมลไม่สำเร็จ: "+(err.message||err).slice(0,80);adminPending=null;return auth()}
-  adminPending={h:await sha("pin|"+pin),exp:Date.now()+300000,tries:0};adminLastSend=Date.now();
-  msg="ส่ง PIN 6 หลักไปที่อีเมลเจ้าของเว็บแล้ว (หมดอายุใน 5 นาที)";auth();
-}
-async function adminPin(){
-  const a=adminPending;if(!a)return adminLogin();
-  if(Date.now()>a.exp){adminPending=null;msg="PIN หมดอายุ กรุณาขอใหม่";return auth()}
-  if(++a.tries>5){adminPending=null;msg="ใส่ PIN ผิดเกิน 5 ครั้ง กรุณาเริ่มใหม่";return auth()}
-  if(await sha("pin|"+$("#pin").value.trim())!=a.h){msg="PIN ไม่ถูกต้อง (เหลือ "+(6-a.tries)+" ครั้ง)";return auth()}
-  adminPending=null;
-  isAdmin=true;adm=true;tab="checkin";save("yadm","1");watchStudentRequests();
-  reconcileDuplicateRosterRecords();
-  msg="";draw();
-}
 
 function home(){
   const m=S.members.find(x=>x.id==me);
