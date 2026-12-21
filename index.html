@@ -1202,6 +1202,31 @@ async function reviewStudentRequest(requestId,action){
   }
 }
 
+// Subscribe to large collections only when needed. Members read only their own payment.
+let attendanceUnsub=null, paymentUnsub=null, scopedDataKey=null;
+function syncScopedData(){
+  if(!db)return;
+  const key=isAdmin?"admin":me?"member:"+me:"guest";
+  if(key===scopedDataKey)return;
+  scopedDataKey=key;
+  if(attendanceUnsub){attendanceUnsub();attendanceUnsub=null}
+  if(paymentUnsub){paymentUnsub();paymentUnsub=null}
+  S.att={};S.payments={};
+  if(isAdmin){
+    attendanceUnsub=db.collection("attendance").onSnapshot(s=>{
+      S.att={};s.docs.forEach(x=>S.att[x.id]=x.data()||{});
+      if(["checkin"].includes(tab))draw();
+    },err=>console.error(err));
+    paymentUnsub=db.collection("payments").onSnapshot(s=>{
+      S.payments={};s.docs.forEach(x=>S.payments[x.id]=x.data());draw();
+    },err=>console.error(err));
+  }else if(me){
+    const id=String(me);
+    paymentUnsub=db.collection("payments").doc(id).onSnapshot(s=>{
+      S.payments={};if(s.exists)S.payments[id]=s.data();draw();
+    },err=>console.error(err));
+  }
+}
 function init(){
   startHeaderClock();
   try{
@@ -1242,8 +1267,7 @@ function init(){
     if(me&&!S.members.some(m=>String(m.id)===String(me)))syncCurrentMemberAlias();
     if(isAdmin)reconcileDuplicateRosterRecords();
   });
-  sub("payments",d=>{S.payments={};d.forEach(x=>S.payments[x.id]=x.data())});
-  sub("attendance",d=>{S.att={};d.forEach(x=>S.att[x.id]=x.data()||{})});
+  syncScopedData();
   sub("claims",d=>{
     const next={};
     d.forEach(x=>{next[x.id]=x.data()});
@@ -1292,8 +1316,6 @@ function nav(){
     ["home","⌂","ภาพรวม"],
     ["songs","♫","บทเพลง"],
     ["matches","🏆","การแข่งขัน"],
-    ["att_view","☷","สถิติการมา"],
-    ["pay","฿","การเงิน"],
     ["qr","▦","QR รับข้าว"],
     ["my_requests","✉","คำร้องของฉัน"]
   ];
@@ -1402,8 +1424,9 @@ function refreshSubList(){
 }
 
 function draw(){
+  syncScopedData();
   const m=S.members.find(x=>x.id==me);
-  if(!adm&&!["home","songs","matches","att_view","pay","qr","my_requests"].includes(tab))tab="home";
+  if(!adm&&!["home","songs","matches","qr","my_requests"].includes(tab))tab="home";
   $("#who").innerHTML=(m?e(m.first)+" "+e(m.last):isAdmin?"แอดมิน":"")
     +(isAdmin?` <button class="sm" style="background:#2b2400;color:#fff" onclick="adm=!adm;tab='home';draw()">${adm?"↩ กลับหน้าปกติ":"🔧 เข้าหลังบ้าน"}</button>`:"")
     +(m||isAdmin?` <button class="g sm" onclick="logout()">ออกจากระบบ</button>`:"");
@@ -1571,8 +1594,8 @@ function home(){
   const m=S.members.find(x=>x.id==me);
   const myFee=m?getFee(m):+S.cfg.fee;
   const teamMembers=T();
-  const paidCount=teamMembers.filter(x=>full(x.id)).length;
-  const todayCount=teamMembers.filter(x=>getAttStatus(x.id,day)==="มา").length;
+  const paidCount=isAdmin?teamMembers.filter(x=>full(x.id)).length:0;
+
   const announcements=S.ann.slice(0,5);
   const recentMatches=S.matches.slice(0,3);
   const paymentPercent=m?Math.min(100,Math.round(paid(m.id)/Math.max(1,myFee)*100)):0;
@@ -1581,7 +1604,7 @@ function home(){
   const profile=m?`<div class="profile-card"><div class="profile-top"><div class="profile-avatar">${e((m.first||"Y").slice(0,1))}</div><div><div class="profile-name">${e(m.first)} ${e(m.last)}</div><div class="profile-grade">${e(m.grade||"สมาชิกคณะสีเหลือง")}</div></div></div><div class="status-line"><span>สถานะสมาชิก</span><b>${m.team?'<span class="ok">อยู่ในสีเหลือง ✓</span>':'<span class="no">รอเพิ่มเข้าสี</span>'}</b></div><div class="status-line"><span>การชำระเงิน</span><b>${paid(m.id)} / ${myFee} บาท</b></div><div class="status-progress"><span style="width:${paymentPercent}%"></span></div><div class="status-line"><span>สถานะ</span><b>${full(m.id)?'<span class="ok">ชำระครบแล้ว</span>':'<span class="no">ค้างชำระ '+Math.max(0,myFee-paid(m.id))+' บาท</span>'}</b></div>${full(m.id)?'<button class="action-link" onclick="tab=&#39;qr&#39;;draw()">▦ เปิด QR รับอาหาร</button>':'<div class="mu">ชำระเงินให้ครบเพื่อเปิดใช้งาน QR รับอาหาร</div>'}</div>`:'<div class="empty-state">เข้าสู่ระบบด้วยบัญชีสมาชิกเพื่อดูสถานะส่วนตัว</div>';
   return`<div class="page-heading"><div><span class="eyebrow">DASHBOARD / OVERVIEW</span><h2>ภาพรวมคณะสีเหลือง</h2><p>ติดตามข่าวสาร กิจกรรม และสถานะสมาชิกได้ในหน้าเดียว</p></div><span class="heading-chip">✦ ปีการศึกษา 2569</span></div>
   <section class="home-hero"><div class="home-hero-copy"><span class="hero-label">YELLOW TEAM · SPORTS DAY</span><h2>พลังสีเหลือง<br>รวมใจสู่ชัยชนะ</h2><p>ร่วมแรง ร่วมใจ เชียร์ให้สุดพลัง แล้วสร้างความทรงจำดี ๆ ไปด้วยกัน</p><span class="hero-tag">โรงเรียนโคกเจริญวิทยา · ปีการศึกษา 2569</span></div></section>
-  <section class="kpi-grid" aria-label="สถิติคณะสี"><div class="kpi-card"><div class="kpi-icon">👥</div><div><small>สมาชิกคณะสี</small><strong>${teamMembers.length}</strong></div></div><div class="kpi-card"><div class="kpi-icon">฿</div><div><small>ชำระเงินครบแล้ว</small><strong>${paidCount}<small style="display:inline;color:#92979c;font-size:.78rem"> / ${teamMembers.length} คน</small></strong></div></div><div class="kpi-card"><div class="kpi-icon">✓</div><div><small>มาเช็คชื่อวันนี้</small><strong>${todayCount}<small style="display:inline;color:#92979c;font-size:.78rem"> / ${teamMembers.length} คน</small></strong></div></div></section>
+  <section class="kpi-grid" aria-label="สถิติคณะสี"><div class="kpi-card"><div class="kpi-icon">👥</div><div><small>สมาชิกคณะสี</small><strong>${teamMembers.length}</strong></div></div></section>
   <section class="home-columns"><div class="content-panel"><div class="panel-heading"><h3>📢 ประกาศล่าสุด</h3><span class="pill">${S.ann.length} รายการ</span></div>${announceHtml}</div><div style="display:grid;gap:16px;min-width:0"><div class="content-panel"><h3>👤 สถานะของฉัน</h3>${profile}</div><div class="content-panel"><div class="panel-heading"><h3>🏆 การแข่งขันล่าสุด</h3><button class="g sm" onclick="tab='matches';draw()">ดูทั้งหมด</button></div>${matchHtml}</div></div></section>`;
 }
 const RULE_COMMON=["ใช้กฎกติกาของกรมพลศึกษา (สอบถามข้อสงสัยจากครูผู้ควบคุมการแข่งขัน)","มาทำการแข่งขันตามเวลาที่กำหนด ถ้ามีการเปลี่ยนแปลงจะแจ้งให้ทราบล่วงหน้าก่อน 1 วัน","ทีมใดหรือผู้เล่นก่อเหตุทะเลาะวิวาทจะต้องถูกดำเนินการตามกฎระเบียบของโรงเรียน","การยื่นประท้วงต้องยื่นต่อคณะกรรมการจัดการแข่งขันทันทีหลังการแข่งขันสิ้นสุดลง 30 นาที"];
