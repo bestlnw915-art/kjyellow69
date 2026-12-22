@@ -830,12 +830,8 @@ async function reconcileDuplicateRosterRecords(forceMemberId=null){
   if(!db||rosterReconcileBusy||(!isAdmin&&!forceMemberId))return;
   rosterReconcileBusy=true;
   try{
-    // ใช้รายชื่อที่ listener โหลดไว้แล้วแทนการอ่านทั้งคอลเลกชันซ้ำ
-    let records=S.members.filter(m=>!m.mergedInto);
-    if(!records.length){
-      const snap=await db.collection("members").get();
-      records=snap.docs.map(doc=>({id:doc.id,...doc.data()})).filter(m=>!m.mergedInto);
-    }
+    // ใช้รายชื่อจาก listener ของหน้าแอดมินเท่านั้น ไม่อ่านทั้ง collection ซ้ำ
+    const records=S.members.filter(m=>!m.mergedInto);
     const groups=new Map();
     records.forEach(m=>{
       const key=memberNameKey(m);
@@ -1011,17 +1007,25 @@ function startHeaderClock(){
 }
 
 
+let requestWatchKey=null;
 function watchStudentRequests(){
+  const shouldWatch=!!db&&(
+    (isAdmin&&adm&&tab==="req_inbox")||
+    (!isAdmin&&!!me&&tab==="my_requests")
+  );
+  const key=shouldWatch?(isAdmin?"admin":"member:"+me):"off";
+  if(key===requestWatchKey)return;
+  requestWatchKey=key;
   if(requestsUnsubscribe){try{requestsUnsubscribe()}catch(_){}requestsUnsubscribe=null;}
   S.requests=[];
-  if(!db||(!isAdmin&&!me))return;
+  if(!shouldWatch)return;
+
   let query=db.collection("studentRequests");
   if(!isAdmin)query=query.where("memberId","==",String(me));
   requestsUnsubscribe=query.onSnapshot(snapshot=>{
     const incoming=snapshot.docs.map(doc=>({id:doc.id,...(doc.data()||{})}))
       .sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
 
-    // Snapshot แรกของแอดมินใช้ตั้งต้น ไม่แจ้งเตือนคำร้องเก่าที่มีอยู่แล้ว
     if(isAdmin){
       if(!adminRequestSnapshotReady){
         incoming.forEach(r=>knownAdminRequestIds.add(String(r.id)));
@@ -1034,9 +1038,8 @@ function watchStudentRequests(){
         if(newlySubmitted.length)showAdminRequestAlert(newlySubmitted);
       }
     }
-
     S.requests=incoming;
-    if(adm)nav(); // อัปเดตจำนวนคำร้องรอตรวจสอบที่เมนูแอดมิน
+    if(adm)nav();
     if(["my_requests","req_inbox"].includes(tab))draw();
   },err=>{
     console.error("โหลดคำร้องไม่สำเร็จ:",err);
@@ -1210,78 +1213,157 @@ async function reviewStudentRequest(requestId,action){
   }
 }
 
-// Subscribe to large collections only when needed. Members read only their own payment.
+// เปิด Firestore listener เฉพาะข้อมูลที่หน้าใช้งานต้องใช้จริง และปิดเมื่อออกจากหน้า
+const liveListeners=Object.create(null);
+let memberScopeKey="";
+function ensureLiveListener(key,signature,subscribe){
+  const current=liveListeners[key];
+  if(current&&current.signature===signature)return;
+  stopLiveListener(key);
+  const unsubscribe=subscribe();
+  liveListeners[key]={signature,unsubscribe};
+}
+function stopLiveListener(key){
+  const current=liveListeners[key];
+  if(current){try{current.unsubscribe?.()}catch(_){}delete liveListeners[key];}
+}
+function stopAllLiveListeners(){
+  Object.keys(liveListeners).forEach(stopLiveListener);
+  memberScopeKey="";
+}
+
 let attendanceUnsub=null, paymentUnsub=null, scopedDataKey=null;
 function syncScopedData(){
   if(!db)return;
-  const key=isAdmin?"admin":me?"member:"+me:"guest";
-  if(key===scopedDataKey)return;
-  scopedDataKey=key;
-  if(attendanceUnsub){attendanceUnsub();attendanceUnsub=null}
-  if(paymentUnsub){paymentUnsub();paymentUnsub=null}
-  S.att={};S.payments={};
-  if(isAdmin){
-    attendanceUnsub=db.collection("attendance").onSnapshot(s=>{
-      S.att={};s.docs.forEach(x=>S.att[x.id]=x.data()||{});
-      if(["checkin"].includes(tab))draw();
-    },err=>console.error(err));
-    paymentUnsub=db.collection("payments").onSnapshot(s=>{
-      S.payments={};s.docs.forEach(x=>S.payments[x.id]=x.data());draw();
-    },err=>console.error(err));
-  }else if(me){
-    const id=String(me);
-    paymentUnsub=db.collection("payments").doc(id).onSnapshot(s=>{
-      S.payments={};if(s.exists)S.payments[id]=s.data();draw();
-    },err=>console.error(err));
+  const session=!!(me||isAdmin);
+  const adminRosterNeeded=!!(isAdmin&&adm&&[
+    "home","roster","checkin","att_view","pay","pay_edit","meal_history"
+  ].includes(tab));
+
+  // นักเรียนอ่านเอกสารสมาชิกของตัวเองเท่านั้น ส่วนรายชื่อทั้งโรงเรียนอ่านเมื่อแอดมินเปิดหน้าที่จำเป็น
+  const nextMemberScope=adminRosterNeeded?"admin":(!isAdmin&&me?"member:"+me:"");
+  if(nextMemberScope!==memberScopeKey){
+    stopLiveListener("members");
+    memberScopeKey=nextMemberScope;
+    S.members=[];
+    if(nextMemberScope==="admin"){
+      ensureLiveListener("members","admin",()=>db.collection("members").onSnapshot(snapshot=>{
+        S.members=snapshot.docs.map(doc=>({id:doc.id,...(doc.data()||{})}));
+        if(isAdmin)reconcileDuplicateRosterRecords();
+        if(["home","roster","checkin","att_view","pay","pay_edit","meal_history"].includes(tab))draw();
+      },err=>{console.error(err);dbErr="⚠️ โหลดรายชื่อไม่สำเร็จ ("+(err.code||"unknown")+")";draw()}));
+    }else if(nextMemberScope.startsWith("member:")){
+      const id=String(me);
+      ensureLiveListener("members",nextMemberScope,()=>db.collection("members").doc(id).onSnapshot(snapshot=>{
+        S.members=snapshot.exists?[{id:snapshot.id,...(snapshot.data()||{})}]:[];
+        if(!snapshot.exists)syncCurrentMemberAlias();
+        draw();
+      },err=>{console.error(err);dbErr="⚠️ โหลดข้อมูลสมาชิกไม่สำเร็จ ("+(err.code||"unknown")+")";draw()}));
+    }
   }
+
+  // การตั้งค่าเป็นเอกสารเดียว จึงไม่จำเป็นต้องฟังทั้งคอลเลกชัน config
+  if(session){
+    ensureLiveListener("config","main",()=>db.collection("config").doc("main").onSnapshot(snapshot=>{
+      if(snapshot.exists)S.cfg={...S.cfg,...(snapshot.data()||{})};
+      syncBgm();
+      if(["home","qr","scan","set"].includes(tab))draw();
+    },err=>console.error("โหลด config ไม่สำเร็จ:",err)));
+  }else{
+    stopLiveListener("config");
+  }
+
+  // ตารางแข่งอ่านเฉพาะหน้าแรก/การแข่งขัน/จัดการแข่งขัน
+  const needMatches=session&&["home","matches","adm_m"].includes(tab);
+  if(needMatches){
+    ensureLiveListener("matches","all",()=>db.collection("matches").onSnapshot(snapshot=>{
+      S.matches=snapshot.docs.map(doc=>({id:doc.id,...(doc.data()||{})})).sort((a,b)=>(a.time||"").localeCompare(b.time||""));
+      draw();
+    },err=>{console.error(err);dbErr="⚠️ โหลดตารางแข่งขันไม่สำเร็จ ("+(err.code||"unknown")+")";draw()}));
+  }else{stopLiveListener("matches");S.matches=[];}
+
+  // ประกาศอ่านเฉพาะหน้าแรกหรือหน้าจัดการประกาศ
+  const needAnnouncements=session&&["home","adm_a"].includes(tab);
+  if(needAnnouncements){
+    ensureLiveListener("announcements","all",()=>db.collection("announcements").onSnapshot(snapshot=>{
+      const list=snapshot.docs.map(doc=>({id:doc.id,...(doc.data()||{})})).sort((a,b)=>(b.ts||0)-(a.ts||0));
+      S.ann=list;
+      if(annLoaded){
+        const newest=list.find(item=>!knownAnnIds.has(item.id));
+        if(newest)showAnnAlert(newest);
+      }
+      knownAnnIds=new Set(list.map(item=>item.id));
+      annLoaded=true;
+      draw();
+    },err=>{console.error(err);dbErr="⚠️ โหลดประกาศไม่สำเร็จ ("+(err.code||"unknown")+")";draw()}));
+  }else{stopLiveListener("announcements");S.ann=[];}
+
+  // Attendance เปิดอ่านเมื่อแอดมินอยู่หน้าเช็คชื่อ/สถิติเท่านั้น
+  const needAttendance=adminRosterNeeded&&["checkin","att_view"].includes(tab);
+  if(needAttendance){
+    ensureLiveListener("attendance",tab,()=>db.collection("attendance").onSnapshot(snapshot=>{
+      S.att={};snapshot.docs.forEach(doc=>S.att[doc.id]=doc.data()||{});
+      if(["checkin","att_view"].includes(tab))draw();
+    },err=>console.error("โหลด attendance ไม่สำเร็จ:",err)));
+  }else{stopLiveListener("attendance");S.att={};}
+  attendanceUnsub=liveListeners.attendance?.unsubscribe||null;
+
+  // นักเรียนอ่าน payment ของตัวเอง; แอดมินอ่านทั้ง collection เฉพาะหน้าเกี่ยวกับการเงิน
+  const needAdminPayments=adminRosterNeeded&&["home","pay","pay_edit"].includes(tab);
+  const needMyPayment=!isAdmin&&!!me&&["home","qr"].includes(tab);
+  if(needAdminPayments){
+    ensureLiveListener("payments","admin",()=>db.collection("payments").onSnapshot(snapshot=>{
+      S.payments={};snapshot.docs.forEach(doc=>S.payments[doc.id]=doc.data()||{});
+      draw();
+    },err=>console.error("โหลด payments ไม่สำเร็จ:",err)));
+  }else if(needMyPayment){
+    const id=String(me);
+    ensureLiveListener("payments","member:"+id,()=>db.collection("payments").doc(id).onSnapshot(snapshot=>{
+      S.payments={};if(snapshot.exists)S.payments[id]=snapshot.data()||{};
+      draw();
+    },err=>console.error("โหลด payment ส่วนตัวไม่สำเร็จ:",err)));
+  }else{stopLiveListener("payments");S.payments={};}
+  paymentUnsub=liveListeners.payments?.unsubscribe||null;
+
+  // คำร้องฟังเฉพาะเมื่อเปิดกล่องรับคำร้อง/คำร้องของฉัน
+  watchStudentRequests();
 }
-// claims โตเร็วที่สุด: แอดมินฟังทั้งคอลเลกชัน, นักเรียนฟังเฉพาะของตัวเอง, ผู้เยี่ยมชมไม่อ่านเลย
+
+// claims เป็นข้อมูลที่โตเร็ว: นักเรียนอ่านเฉพาะมื้อของตัวเองเมื่อเปิด QR; แอดมินอ่านประวัติทั้งหมดเมื่อเปิดประวัติรับข้าว
 let claimsUnsub=null, claimsKey=null;
 function applyClaims(d){
-    const next={};
-    d.forEach(x=>{next[x.id]=x.data()});
-    S.claims=next;
-    claimsSnapshotLoaded=true;
-
-    if(!me){
-      claimsLoaded=false;
-      knownMyClaims=new Set();
-      return;
-    }
-
-    const nowMy=Object.keys(next)
-      .filter(id=>id.endsWith("_"+me))
-      .map(id=>({id,meal:next[id].meal||id.slice(0,-(me.length+1)),ts:next[id].ts}));
-
-    // Snapshot แรกเป็นการตั้งต้น ไม่ใช่การรับอาหารครั้งใหม่
-    if(!claimsLoaded){
-      knownMyClaims=new Set(nowMy.map(item=>item.id));
-      claimsLoaded=true;
-      return;
-    }
-
-    // เมื่อแอดมินสแกนรับอาหาร จะมีเอกสารใหม่ของนักเรียนคนนี้ใน Firestore
-    const added=nowMy.filter(item=>!knownMyClaims.has(item.id));
-    knownMyClaims=new Set(nowMy.map(item=>item.id));
-    added.forEach(item=>showMealAlert(item.meal,item.ts,S.members.find(m=>String(m.id)===String(me))));
+  const next={};
+  d.forEach(x=>{next[x.id]=x.data()});
+  S.claims=next;
+  claimsSnapshotLoaded=true;
+  if(!me){claimsLoaded=false;knownMyClaims=new Set();return;}
+  const nowMy=Object.keys(next)
+    .filter(id=>id.endsWith("_"+me))
+    .map(id=>({id,meal:next[id].meal||id.slice(0,-(me.length+1)),ts:next[id].ts}));
+  if(!claimsLoaded){knownMyClaims=new Set(nowMy.map(item=>item.id));claimsLoaded=true;return;}
+  const added=nowMy.filter(item=>!knownMyClaims.has(item.id));
+  knownMyClaims=new Set(nowMy.map(item=>item.id));
+  added.forEach(item=>showMealAlert(item.meal,item.ts,S.members.find(m=>String(m.id)===String(me))));
 }
 function syncClaims(){
   if(!db)return;
-  const ids=!isAdmin&&me?meals().slice(0,30).map(x=>x+"_"+me):[];
-  const key=isAdmin?"admin":ids.join("|");
+  const adminHistory=!!(isAdmin&&adm&&tab==="meal_history");
+  const wantsStudentQr=!!(!isAdmin&&me&&tab==="qr");
+  const ids=wantsStudentQr?meals().slice(0,30).map(name=>name+"_"+me):[];
+  const studentQr=wantsStudentQr&&ids.length>0;
+  const key=adminHistory?"admin-history":studentQr?"student:"+ids.join("|"):"off";
   if(key===claimsKey)return;
   claimsKey=key;
-  if(claimsUnsub){claimsUnsub();claimsUnsub=null}
+  if(claimsUnsub){claimsUnsub();claimsUnsub=null;}
   S.claims={};claimsLoaded=false;claimsSnapshotLoaded=false;knownMyClaims=new Set();
-  if(!isAdmin&&!ids.length)return;
+  if(key==="off")return;
   let query=db.collection("claims");
-  if(!isAdmin)query=query.where(firebase.firestore.FieldPath.documentId(),"in",ids);
-  claimsUnsub=query.onSnapshot(
-    s=>{dbErr="";applyClaims(s.docs);draw()},
-    err=>{console.error(err);claimsKey=null;dbErr="⚠️ เชื่อมต่อฐานข้อมูลไม่ได้ ("+err.code+")"}
-  );
+  if(studentQr)query=query.where(firebase.firestore.FieldPath.documentId(),"in",ids);
+  claimsUnsub=query.onSnapshot(snapshot=>{
+    dbErr="";applyClaims(snapshot.docs);
+    if(tab==="qr"||tab==="meal_history")draw();
+  },err=>{console.error(err);claimsKey=null;dbErr="⚠️ โหลดประวัติรับข้าวไม่ได้ ("+(err.code||"unknown")+")";});
 }
-
 function init(){
   startHeaderClock();
   try{
@@ -1312,30 +1394,6 @@ function init(){
 
   syncBgm();
   draw();
-
-  const sub=(c,fn)=>db.collection(c).onSnapshot(
-    s=>{dbErr="";fn(s.docs);draw()},
-    err=>{console.error(err);dbErr="⚠️ เชื่อมต่อฐานข้อมูลไม่ได้ ("+err.code+")";draw()}
-  );
-  sub("members",d=>{
-    S.members=d.map(x=>({id:x.id,...x.data()}));
-    if(me&&!S.members.some(m=>String(m.id)===String(me)))syncCurrentMemberAlias();
-    if(isAdmin)reconcileDuplicateRosterRecords();
-  });
-  syncScopedData();
-  sub("matches",d=>S.matches=d.map(x=>({id:x.id,...x.data()})).sort((a,b)=>(a.time||"").localeCompare(b.time||"")));
-  sub("announcements",d=>{
-    const list=d.map(x=>({id:x.id,...x.data()})).sort((a,b)=>b.ts-a.ts);
-    S.ann=list;
-    if(annLoaded){
-      const newest=list.find(item=>!knownAnnIds.has(item.id));
-      if(newest)showAnnAlert(newest);
-    }
-    knownAnnIds=new Set(list.map(item=>item.id));
-    annLoaded=true;
-  });
-  sub("config",d=>{const c=d.find(x=>x.id=="main");if(c)S.cfg={...S.cfg,...c.data()};syncBgm()});
-  watchStudentRequests();
 }
 
 function nav(){
@@ -1428,11 +1486,12 @@ async function syncCurrentMemberAlias(){
   const oldId=String(me);
   try{
     const nextId=await resolveMemberId(oldId);
-    if(nextId!==oldId&&S.members.some(m=>String(m.id)===nextId)){
-      me=nextId;
-      save("yid",nextId);
-      prepareMealNotifications();
-      draw();
+    if(nextId!==oldId){
+      const nextSnap=await db.collection("members").doc(nextId).get();
+      if(nextSnap.exists){
+        me=nextId;save("yid",nextId);prepareMealNotifications();
+        memberScopeKey="";draw();
+      }
     }
   }finally{memberAliasSyncBusy=false;}
 }
@@ -1536,6 +1595,19 @@ function auth(banner=""){
   restoreFormDraft($("#app"),formDraft);
   renderedAuthMode=authMode;
 }
+async function findMembersByName(first,last){
+  const wanted=personNameKey(first,last);
+  const found=new Map();
+  // ใช้ equality query ที่มี single-field index และ limit ผลลัพธ์ แทน members.get() ทั้ง collection
+  const firstSnap=await db.collection("members").where("first","==",first).limit(20).get();
+  firstSnap.docs.forEach(doc=>found.set(doc.id,{id:doc.id,...(doc.data()||{})}));
+  if(![...found.values()].some(member=>memberNameKey(member)===wanted)){
+    const lastSnap=await db.collection("members").where("last","==",last).limit(20).get();
+    lastSnap.docs.forEach(doc=>found.set(doc.id,{id:doc.id,...(doc.data()||{})}));
+  }
+  return [...found.values()].filter(member=>memberNameKey(member)===wanted);
+}
+
 async function reg(){
   const f=$("#f").value.trim(),l=$("#l").value.trim(),g=$("#g").value.trim(),p=$("#p").value;
   if(!f||!l||p.length<4){msg="กรอกชื่อ นามสกุล และรหัสผ่านอย่างน้อย 4 ตัว";return auth()}
@@ -1549,20 +1621,14 @@ async function reg(){
     let existing=directSnap.exists?directSnap.data():null;
 
     if(!existing){
-      // ใช้รายชื่อที่ listener โหลดไว้แล้ว อ่านทั้งคอลเลกชันเฉพาะตอนยังไม่มีข้อมูล
-      const roster=S.members.length
-        ?S.members.map(({id,...data})=>({id,data}))
-        :(await db.collection("members").get()).docs.map(doc=>({id:doc.id,data:doc.data()}));
-      const nameMatches=roster
-        .filter(item=>memberNameKey(item.data)===inputNameKey);
-
+      const nameMatches=await findMembersByName(f,l);
       if(nameMatches.length>1){
         msg="พบรายชื่อที่ชื่อตรงกันมากกว่า 1 คน กรุณาติดต่อแอดมินเพื่อตรวจสอบก่อนสมัคร";
         return auth();
       }
       if(nameMatches.length===1){
         memberId=nameMatches[0].id;
-        existing=nameMatches[0].data;
+        existing=nameMatches[0];
       }
     }
 
@@ -1574,43 +1640,50 @@ async function reg(){
       : {first:f,last:l,grade,team:false,pass:await sha(memberId+p),ts:Date.now()};
     await db.doc("members/"+memberId).set(payload);
 
-    me=memberId;save("yid",memberId);prepareMealNotifications();watchStudentRequests();msg="";draw();
+    me=memberId;save("yid",memberId);prepareMealNotifications();memberScopeKey="";msg="";draw();
   }catch(err){msg="บันทึกไม่ได้ ("+(err.code||err.message)+")";return auth()}
 }
 
 async function login(){
   const f=$("#f").value.trim(),l=$("#l").value.trim(),p=$("#p").value;
+  if(!f||!l||!p){msg="กรอกชื่อ นามสกุล และรหัสผ่าน";return auth()}
   const generatedId=await mid(f,l);
-  let member=S.members.find(x=>x.id===generatedId);
+  let member=null;
   try{
-    // หากบัญชีผูกกับรายชื่อที่แอดมินเพิ่มไว้ จะค้นหาจากชื่อที่ normalize แล้วด้วย
+    // บัญชีปกติอ่านเอกสารตรงจาก ID เพียงรายการเดียว
+    let directSnap=await db.collection("members").doc(generatedId).get();
+    if(directSnap.exists)member={id:directSnap.id,...(directSnap.data()||{})};
+
+    // รองรับบัญชีที่ใช้รหัสสั้นจากรายชื่อที่แอดมินเพิ่มไว้ โดยค้นหาชื่อแบบจำกัดผลลัพธ์
     if(!member){
-      // รองรับการเข้าสู่ระบบด้วย ID เดิมที่ถูกย้ายไปเป็นรหัสสั้นแล้ว
       const aliasId=await resolveMemberId(generatedId);
-      if(aliasId!==generatedId)member=S.members.find(x=>String(x.id)===aliasId);
+      if(aliasId!==generatedId){
+        directSnap=await db.collection("members").doc(aliasId).get();
+        if(directSnap.exists)member={id:directSnap.id,...(directSnap.data()||{})};
+      }
     }
     if(!member){
-      const matches=S.members.filter(x=>memberNameKey(x)===personNameKey(f,l));
-      const registered=matches.filter(x=>!!x.pass);
+      const matches=await findMembersByName(f,l);
+      const registered=matches.filter(item=>!!item.pass);
       if(registered.length===1)member=registered[0];
       else if(registered.length>1){msg="พบชื่อบัญชีซ้ำหลายรายการ กรุณาติดต่อแอดมิน";return auth()}
     }
+
     const passwordIdentity=member?(member.authId||member.id):"";
     if(!member||member.pass!==await sha(passwordIdentity+p)){
       msg="ชื่อหรือรหัสผ่านไม่ถูกต้อง";return auth();
     }
-    me=member.id;save("yid",member.id);prepareMealNotifications();watchStudentRequests();
-    await reconcileDuplicateRosterRecords(member.id);
+    me=member.id;save("yid",member.id);prepareMealNotifications();
+    memberScopeKey="";
     msg="";draw();
   }catch(err){msg="เข้าสู่ระบบไม่ได้ ("+(err.code||err.message)+")";return auth()}
 }
-function logout(){me=null;isAdmin=false;adm=false;authMode="login";claimsLoaded=false;knownMyClaims=new Set();watchStudentRequests();save("yid","");save("yadm","");draw()}
+function logout(){me=null;isAdmin=false;adm=false;authMode="login";claimsLoaded=false;knownMyClaims=new Set();memberScopeKey="";save("yid","");save("yadm","");draw()}
 const ADM="ed9b514ec5b502e5fbe7f183b19f25074363eb186fef2d356733d44614ec79dd";
 async function adminLogin(){
   const name=$("#f").value.trim(),pw=$("#p").value;
   if(await sha(name+"|"+pw)!=ADM){msg="ชื่อหรือรหัสแอดมินไม่ถูกต้อง";return auth()}
-  isAdmin=true;adm=true;tab="checkin";save("yadm","1");watchStudentRequests();
-  reconcileDuplicateRosterRecords();
+  isAdmin=true;adm=true;tab="checkin";memberScopeKey="";save("yadm","1");
   msg="";draw();
 }
 
@@ -2441,26 +2514,57 @@ function stopScan(){
   const tick=$("#scanTick");if(tick)tick.textContent="ปิดกล้องแล้ว";
 }
 async function claim(id){
-  const r=$("#res");if(!id){scanMsg='<span class="no">❌ กรุณาสแกน QR หรือกรอกรหัส</span>';if(r)r.innerHTML=scanMsg;return;}
-  id=await resolveMemberId(id);
+  const r=$("#res");
+  if(!id){scanMsg='<span class="no">❌ กรุณาสแกน QR หรือกรอกรหัส</span>';if(r)r.innerHTML=scanMsg;return;}
   const ms=meals();if(!ms.includes(meal))meal=ms[0]||"";
   if(!meal){scanMsg='<span class="no">❌ ยังไม่ได้ตั้งค่ามื้ออาหาร</span>';if(r)r.innerHTML=scanMsg;return;}
   if(claiming)return;claiming=true;
   try{
-    const m=S.members.find(x=>x.id==id);let t;
-    if(!m){t='<span class="no">❌ ไม่พบรหัสนี้</span>';showPopupBox({icon:"❌",title:"ไม่พบรหัสนี้",detail:"ไม่พบข้อมูลสมาชิกในระบบ",tone:"err-box"});}
-    else if(!m.team){t=`<span class="no">❌ ${e(m.first)} ${e(m.last)} ไม่อยู่ในสีเหลือง</span>`;showPopupBox({icon:"❌",title:"ไม่อยู่ในสีเหลือง",detail:`<b>${e(m.first)} ${e(m.last)}</b>`,tone:"err-box"});}
-    else if(!full(id)){t=`<span class="no">❌ ${e(m.first)} ${e(m.last)} จ่ายเงินไม่ครบ (${paid(id)}/${getFee(m)})</span>`;showPopupBox({icon:"❌",title:"จ่ายเงินไม่ครบ",detail:`<b>${e(m.first)} ${e(m.last)}</b>`,tone:"err-box"});}
-    else if(S.claims[meal+"_"+id]){t=`<span class="no">⚠️ ${e(m.first)} ${e(m.last)} รับ${e(meal)}ไปแล้ว</span>`;showPopupBox({icon:"⚠️",title:"รับสิทธิ์ไปแล้ว",detail:`<b>${e(m.first)} ${e(m.last)}</b>`,tone:"warn-box"});}
-    else{
-      const nowTs=Date.now(),timeStr=new Date(nowTs).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"});
-      await W("claims/"+meal+"_"+id,{ts:nowTs,meal});
-      S.claims[meal+"_"+id]={ts:nowTs,meal};
-      if(String(me)===String(id))knownMyClaims.add(meal+"_"+id);
-      t=`<span class="ok">✅ ${e(m.first)} ${e(m.last)} รับ${e(meal)}แล้ว</span>`;
-      showPopupBox({icon:"✅",title:"ได้รับข้าวแล้ว!",detail:`<b>${e(m.first)} ${e(m.last)}</b><br>ได้รับ<b>${e(meal)}</b><br><span class="mu">เวลา ${timeStr} น.</span>`,tone:"ok-box",beep:true});
+    let memberId=String(id).trim();
+    let memberSnap=await db.collection("members").doc(memberId).get();
+    // อ่าน alias เฉพาะ QR เก่าที่ไม่มีเอกสารสมาชิกตรงกับรหัสแล้วเท่านั้น
+    if(!memberSnap.exists){
+      const resolved=await resolveMemberId(memberId);
+      if(resolved!==memberId){memberId=resolved;memberSnap=await db.collection("members").doc(memberId).get();}
+    }
+    let m=memberSnap.exists?{id:memberSnap.id,...(memberSnap.data()||{})}:null;
+    let t;
+    if(!m){
+      t='<span class="no">❌ ไม่พบรหัสนี้</span>';
+      showPopupBox({icon:"❌",title:"ไม่พบรหัสนี้",detail:"ไม่พบข้อมูลสมาชิกในระบบ",tone:"err-box"});
+    }else if(!m.team){
+      t=`<span class="no">❌ ${e(m.first)} ${e(m.last)} ไม่อยู่ในสีเหลือง</span>`;
+      showPopupBox({icon:"❌",title:"ไม่อยู่ในสีเหลือง",detail:`<b>${e(m.first)} ${e(m.last)}</b>`,tone:"err-box"});
+    }else{
+      const paymentSnap=await db.collection("payments").doc(memberId).get();
+      const amount=paymentSnap.exists?(+paymentSnap.data()?.amount||0):0;
+      const required=getFee(m);
+      S.payments[memberId]={amount};
+      if(amount<required){
+        t=`<span class="no">❌ ${e(m.first)} ${e(m.last)} จ่ายเงินไม่ครบ (${amount}/${required})</span>`;
+        showPopupBox({icon:"❌",title:"จ่ายเงินไม่ครบ",detail:`<b>${e(m.first)} ${e(m.last)}</b><br>${amount}/${required} บาท`,tone:"err-box"});
+      }else{
+        const claimRef=db.collection("claims").doc(meal+"_"+memberId);
+        const claimSnap=await claimRef.get();
+        if(claimSnap.exists){
+          const data=claimSnap.data()||{};S.claims[meal+"_"+memberId]=data;
+          t=`<span class="no">⚠️ ${e(m.first)} ${e(m.last)} รับ${e(meal)}ไปแล้ว</span>`;
+          showPopupBox({icon:"⚠️",title:"รับสิทธิ์ไปแล้ว",detail:`<b>${e(m.first)} ${e(m.last)}</b>`,tone:"warn-box"});
+        }else{
+          const nowTs=Date.now(),timeStr=new Date(nowTs).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"});
+          await claimRef.set({ts:nowTs,meal});
+          S.claims[meal+"_"+memberId]={ts:nowTs,meal};
+          if(String(me)===String(memberId))knownMyClaims.add(meal+"_"+memberId);
+          t=`<span class="ok">✅ ${e(m.first)} ${e(m.last)} รับ${e(meal)}แล้ว</span>`;
+          showPopupBox({icon:"✅",title:"ได้รับข้าวแล้ว!",detail:`<b>${e(m.first)} ${e(m.last)}</b><br>ได้รับ<b>${e(meal)}</b><br><span class="mu">เวลา ${timeStr} น.</span>`,tone:"ok-box",beep:true});
+        }
+      }
     }
     scanMsg=t;if(r)r.innerHTML=t;
+  }catch(err){
+    console.error("ตรวจสอบสิทธิ์รับข้าวไม่สำเร็จ:",err);
+    scanMsg='<span class="no">❌ ตรวจสอบข้อมูลไม่สำเร็จ ('+e(err.code||err.message)+')</span>';
+    if(r)r.innerHTML=scanMsg;
   }finally{claiming=false;}
 }
 init();
