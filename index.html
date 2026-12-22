@@ -647,6 +647,12 @@ body.logged-out #app{max-width:900px}
 #rosterConfirmOverlay .rcactions{display:flex;gap:10px;justify-content:flex-end}
 #rosterConfirmOverlay button{border:0;border-radius:9px;padding:10px 16px;font:inherit;cursor:pointer}
 </style>
+<style>
+.vip-meal-ticket{position:relative;overflow:hidden;border:2px solid #e9bd54!important;background:linear-gradient(145deg,#17130a,#30230b 55%,#17130a)!important;color:#fff4d0!important;box-shadow:0 0 22px #d4a62b55,inset 0 0 24px #e9bd5420!important;border-radius:22px!important}
+.vip-meal-ticket h2,.vip-meal-ticket p,.vip-meal-ticket .mu{color:#ffe6a0!important}
+.vip-meal-badge{display:inline-block;margin:0 auto 14px;padding:6px 20px;border:1px solid #ffe59a;border-radius:30px;background:linear-gradient(110deg,#986c17,#ffe89b,#b88320);color:#251800;font-weight:900;letter-spacing:2px;box-shadow:0 3px 14px #e6b83b66}
+.vip-meal-ticket #qrbox{border:3px solid #e8bc50;box-shadow:0 0 18px #e9bd5488!important}
+</style>
 </head><body>
 <audio id="bgm" loop preload="metadata"></audio>
 <header class="site-header">
@@ -1773,12 +1779,17 @@ function viewList(){
   }).join("");
 }
 
+// VIP appearance only; does not change payment or meal eligibility.
+function isVipQrMember(m){
+  const norm=v=>String(v||"").replace(/\s+/g,"").replace(/^(ด\.?ช\.?|เด็กชาย)/,"");
+  return !!m && norm(m.first)==="ชัยเดช" && norm(m.last)==="แก้วสีโส";
+}
 function qr(){
   const m=S.members.find(x=>x.id==me);if(!m)return'<div class="card">แอดมินไม่มี QR ส่วนตัว</div>';
   if(!m.team)return'<div class="card"><h2>🍚 QR รับข้าว</h2><p class="no">ชื่อคุณยังไม่อยู่ในรายชื่อสีเหลือง</p><p class="mu">แจ้งแอดมินเพื่อเพิ่มชื่อเข้าสี</p></div>';
   const myFee=getFee(m);
   if(!full(m.id))return`<div class="card"><h2>🍚 QR รับข้าว</h2><p class="no">ยังจ่ายเงินไม่ครบ (${paid(m.id)}/${myFee} บาท) จึงยังไม่สามารถรับ QR ได้</p><p class="mu">ติดต่อฝ่ายการเงินเพื่อชำระเงิน</p></div>`;
-  return`<div class="card ticket" style="text-align:center"><h2>🍚 QR รับข้าว</h2><div id="qrbox" style="display:flex;justify-content:center;background:#fff;width:max-content;margin:auto;padding:12px;border-radius:12px"></div><p>${e(m.first)} ${e(m.last)}<br><span class="mu">รหัส ${m.id}</span></p><p class="mu">รับแล้ว: ${meals().filter(k=>S.claims[k+"_"+m.id]).map(e).join(", ")||"-"}</p></div>`;
+  return`<div class="card ticket ${isVipQrMember(m)?"vip-meal-ticket":""}" style="text-align:center"><h2>🍚 QR รับข้าว</h2>${isVipQrMember(m)?'<div class="vip-meal-badge">✦ VIP MEMBER ✦</div>':""}<div id="qrbox" style="display:flex;justify-content:center;background:#fff;width:max-content;margin:auto;padding:12px;border-radius:12px"></div><p>${e(m.first)} ${e(m.last)}<br><span class="mu">รหัส ${m.id}</span></p><p class="mu">รับแล้ว: ${meals().filter(k=>S.claims[k+"_"+m.id]).map(e).join(", ")||"-"}</p></div>`;
 }
 
 function checkin(){
