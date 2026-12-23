@@ -652,21 +652,6 @@ body.logged-out #app{max-width:900px}
 .vip-meal-ticket h2,.vip-meal-ticket p,.vip-meal-ticket .mu{color:#ffe6a0!important}
 .vip-meal-badge{display:inline-block;margin:0 auto 14px;padding:6px 20px;border:1px solid #ffe59a;border-radius:30px;background:linear-gradient(110deg,#986c17,#ffe89b,#b88320);color:#251800;font-weight:900;letter-spacing:2px;box-shadow:0 3px 14px #e6b83b66}
 .vip-meal-ticket #qrbox{border:3px solid #e8bc50;box-shadow:0 0 18px #e9bd5488!important}
-/* Christmas styling for the music control only */
-#bgmBtn{position:relative;isolation:isolate;overflow:hidden;min-width:112px;padding:8px 15px;border-radius:999px;color:#fff9e8!important;font-weight:700;letter-spacing:.01em;background:linear-gradient(135deg,#1b7a4b 0%,#12613b 52%,#0d482f 100%)!important;border:1px solid rgba(255,232,169,.9)!important;box-shadow:0 0 0 3px rgba(255,255,255,.07),0 5px 18px rgba(13,72,47,.42),inset 0 1px rgba(255,255,255,.22)!important;text-shadow:0 1px 2px rgba(0,0,0,.28);transition:transform .18s ease,filter .18s ease,box-shadow .18s ease}
-#bgmBtn:before{content:"✦";color:#ffe28a;margin-right:7px;font-size:.82em}
-#bgmBtn:hover{filter:brightness(1.12);transform:translateY(-2px);box-shadow:0 0 0 3px rgba(255,255,255,.1),0 8px 24px rgba(13,72,47,.55),0 0 16px rgba(255,226,138,.28)!important}
-#bgmBtn.is-playing{background:linear-gradient(135deg,#b82032 0%,#941b2a 55%,#701522 100%)!important;border-color:#ffe0a0!important;box-shadow:0 0 0 3px rgba(255,255,255,.07),0 5px 20px rgba(148,27,42,.45),inset 0 1px rgba(255,255,255,.2)!important}
-#bgmBtn.is-playing:before{content:"❄";color:#d9f4ff}
-#bgmBtn:focus-visible{outline:3px solid #fff0b5;outline-offset:3px}
-@media(prefers-reduced-motion:reduce){#bgmBtn{transition:none}}
-
-#bgmBtn:before{animation:musicTwinkle 1.8s ease-in-out infinite}
-#bgmBtn.is-playing{animation:christmasGlow 2.2s ease-in-out infinite}
-#bgmBtn.is-playing:hover{animation:none;filter:brightness(1.12)}
-@keyframes christmasGlow{0%,100%{filter:drop-shadow(0 0 2px rgba(255,225,160,.15)) brightness(1)}50%{filter:drop-shadow(0 0 7px rgba(255,225,160,.45)) brightness(1.06)}}
-@keyframes musicTwinkle{0%,100%{opacity:.72;transform:scale(.9) rotate(-8deg)}50%{opacity:1;transform:scale(1.18) rotate(8deg)}}
-@media(prefers-reduced-motion:reduce){#bgmBtn,#bgmBtn:before{animation:none}}
 </style>
 </head><body>
 <audio id="bgm" loop preload="metadata"></audio>
@@ -683,7 +668,7 @@ body.logged-out #app{max-width:900px}
         <div class="header-clock-part"><span class="header-clock-label">TIME · BANGKOK</span><strong id="headerTime" class="header-clock-time">--:--:--</strong></div>
       </div>
       <div class="bgm-bar" id="bgmBox">
-        <button class="sm" id="bgmBtn" onclick="toggleBgm()" title="เล่น/หยุดเพลง">เปิดเพลง</button>
+        <button class="sm" id="bgmBtn" onclick="toggleBgm()" title="เล่น/หยุดเพลง">▶️ เพลง</button>
         <span aria-hidden="true">🔊</span>
         <input type="range" id="bgmVol" min="0" max="1" step="0.05" value="0.5" oninput="setVol(this.value)" title="ปรับระดับเสียง">
       </div>
@@ -978,7 +963,7 @@ function syncBgm(){
     au.setAttribute("data-src",src);
     au.src=src;
     au.load();
-    $("#bgmBtn").textContent="เปิดเพลง";$("#bgmBtn").classList.remove("is-playing");
+    $("#bgmBtn").textContent="▶️ เพลง";
   }
   const savedVol=load("yvol");
   if(savedVol!==null){au.volume=+savedVol;$("#bgmVol").value=savedVol}
@@ -989,11 +974,11 @@ function toggleBgm(){
   const src=au.getAttribute("data-src")||"musickj.mp3";
   if(au.paused){
     if(!au.src||au.error){au.src=src;au.load();}
-    au.play().then(()=>{btn.textContent="หยุดเพลง";btn.classList.add("is-playing")}).catch(err=>{
+    au.play().then(()=>{btn.textContent="⏸️ หยุด"}).catch(err=>{
       alert("เล่นไฟล์ ["+src+"] ไม่ได้ ("+err.name+")");
     });
   }else{
-    au.pause();btn.textContent="เปิดเพลง";btn.classList.remove("is-playing");
+    au.pause();btn.textContent="▶️ เพลง";
   }
 }
 function setVol(v){
