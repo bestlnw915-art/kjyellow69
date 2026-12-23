@@ -704,6 +704,95 @@ body.logged-out #app{max-width:900px}
 @keyframes qrCheckPop{0%{transform:scale(.55);opacity:.35}75%{transform:scale(1.14)}100%{transform:scale(1);opacity:1}}
 @media(prefers-reduced-motion:reduce){.qr-meal-status-item.is-claimed .qr-meal-status-mark{animation:none}}
 </style>
+
+<style id="golden-pass-redesign-v3">
+/* Elegant midnight-gold pass: isolated to Chaiyadet's QR card. */
+.golden-pass-card{
+  --gp-gold:#e9c778;--gp-pale:#fff1c4;--gp-muted:#b9ad91;
+  position:relative;isolation:isolate;overflow:hidden;width:min(100%,640px);margin:0 auto 18px;
+  padding:clamp(18px,4vw,30px);border-radius:28px;text-align:center;color:#fbf4e2;
+  background:radial-gradient(ellipse at 50% -10%,rgba(193,143,54,.26),transparent 42%),
+    radial-gradient(ellipse at 100% 55%,rgba(83,102,128,.14),transparent 38%),
+    linear-gradient(148deg,#171b23 0%,#0d1119 54%,#17150f 100%);
+  border:1px solid rgba(235,198,119,.52);
+  box-shadow:0 24px 60px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.08),inset 0 0 0 5px rgba(235,198,119,.035);
+}
+.golden-pass-card:before{content:"";position:absolute;inset:9px;z-index:-1;border:1px solid rgba(235,198,119,.19);border-radius:21px;pointer-events:none}
+.golden-pass-card:after{content:"";position:absolute;inset:0;z-index:-2;opacity:.18;pointer-events:none;background-image:linear-gradient(120deg,transparent 0 48%,rgba(255,255,255,.12) 49%,transparent 50%),radial-gradient(rgba(255,255,255,.18) .55px,transparent .8px);background-size:100% 100%,7px 7px;mask-image:linear-gradient(to bottom,black,transparent 60%)}
+.golden-pass-glow{position:absolute;z-index:-1;width:270px;height:270px;top:115px;left:50%;transform:translateX(-50%);border-radius:50%;background:rgba(205,157,69,.09);filter:blur(55px);pointer-events:none}
+.golden-pass-topline{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;color:#cdb77d;font-size:.64rem;font-weight:800;letter-spacing:.16em;line-height:1.5}
+.golden-pass-topline i{font-style:normal;color:#f2d58f;padding:0 3px}
+.golden-pass-edition{flex:none;border:1px solid rgba(233,199,120,.35);border-radius:999px;padding:5px 9px;color:#f2d58f;font-size:.58rem;letter-spacing:.12em;background:rgba(233,199,120,.07)}
+.golden-pass-crest{width:min(100%,310px);margin:13px auto -1px;filter:drop-shadow(0 5px 12px rgba(232,190,96,.25))}
+.golden-pass-crest svg{display:block;width:100%;height:auto}
+.golden-pass-title{margin:0 auto 19px}
+.golden-pass-title>span{display:block;color:#c9b681;font-size:.62rem;font-weight:800;letter-spacing:.29em}
+.golden-pass-title h2{display:block;margin:3px 0 0;padding:0;border:0;color:#fff0c2;font-family:"Mitr","Prompt",sans-serif;font-size:clamp(1.65rem,6vw,2.2rem);font-weight:600;letter-spacing:.13em;line-height:1.25;text-shadow:0 3px 18px rgba(228,184,91,.18)}
+.golden-pass-title h2:after{display:none}
+.golden-pass-title p{margin:3px 0 0;color:#c9bda2;font-size:.88rem;letter-spacing:.05em}
+.golden-pass-qr-section{width:min(100%,330px);margin:0 auto;padding:16px 15px 13px;border:1px solid rgba(234,203,139,.35);border-radius:21px;background:linear-gradient(145deg,rgba(255,255,255,.09),rgba(255,255,255,.025));box-shadow:0 13px 32px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.08)}
+.golden-pass-scan-label{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 12px;color:#ead29b;font-size:.65rem;font-weight:900;letter-spacing:.22em}
+.golden-pass-scan-label span{width:25px;height:1px;background:linear-gradient(90deg,transparent,#d8b76c)}
+.golden-pass-scan-label span:last-child{transform:scaleX(-1)}
+.golden-pass-qr-frame{display:grid;place-items:center;width:max-content;max-width:100%;margin:0 auto;padding:10px;border-radius:14px;background:#fff;border:1px solid #f1ddae;box-shadow:0 0 0 4px rgba(231,191,107,.13),0 10px 25px rgba(0,0,0,.28)}
+.golden-pass-qr-frame #qrbox{display:flex;align-items:center;justify-content:center;width:200px;height:200px;max-width:100%;margin:0;background:#fff;border:0;box-shadow:none!important}
+.golden-pass-qr-frame #qrbox canvas,.golden-pass-qr-frame #qrbox img{display:block;max-width:100%;height:auto!important}
+.golden-pass-qr-note{display:block;margin-top:12px;color:#bdb39c;font-size:.7rem;line-height:1.5}
+.golden-pass-holder{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;width:min(100%,460px);margin:20px auto 0;padding:0 2px 16px;border-bottom:1px solid rgba(233,199,120,.23);text-align:left}
+.golden-pass-holder-name,.golden-pass-holder-id{display:grid;gap:3px;min-width:0}
+.golden-pass-holder-name>span,.golden-pass-holder-id>span{color:#aa9a73;font-size:.58rem;font-weight:800;letter-spacing:.17em}
+.golden-pass-holder-name b{color:#fff0c9;font-size:1.03rem;font-weight:700;overflow-wrap:anywhere}
+.golden-pass-holder-id{text-align:right;flex:none}
+.golden-pass-holder-id b{color:#e2c986;font-size:.9rem;font-variant-numeric:tabular-nums;letter-spacing:.08em}
+.golden-meal-status{width:min(100%,500px);margin:17px auto 0;padding:15px;border:1px solid rgba(230,197,126,.24);border-radius:18px;background:linear-gradient(145deg,rgba(255,255,255,.065),rgba(0,0,0,.2));text-align:left;box-shadow:inset 0 1px 0 rgba(255,255,255,.045)}
+.golden-meal-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.golden-meal-head-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:13px;color:#251b08;background:linear-gradient(145deg,#fff0bc,#d8ae59);font-size:1.15rem;font-weight:1000;box-shadow:0 5px 16px rgba(219,177,91,.18)}
+.golden-meal-head-copy{display:grid;gap:1px;flex:1;min-width:0}
+.golden-meal-head-copy>span{color:#bfa875;font-size:.56rem;font-weight:900;letter-spacing:.19em}
+.golden-meal-head-copy>b{color:#fff0c7;font-size:.9rem;font-weight:700}
+.golden-meal-head-copy>small{color:#a9a18e;font-size:.68rem;line-height:1.45}
+.golden-meal-counter{flex:none;min-width:46px;text-align:center;padding:3px 8px;border:1px solid rgba(230,197,126,.25);border-radius:11px;background:rgba(230,197,126,.07)}
+.golden-meal-counter>b{display:block;color:#f2d58f;font-size:1rem;line-height:1.1;font-variant-numeric:tabular-nums}
+.golden-meal-counter i{font-size:.75rem;color:#b6a77d;font-style:normal}
+.golden-meal-counter>small{color:#a99a75;font-size:.58rem}
+.golden-meal-progress{height:4px;overflow:hidden;margin:0 0 12px;border-radius:99px;background:rgba(255,255,255,.09)}
+.golden-meal-progress>span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#b88b3e,#f5d98e);box-shadow:0 0 10px rgba(241,203,123,.4);transition:width .35s ease}
+.golden-meal-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.golden-meal-row{display:flex;align-items:center;gap:8px;min-width:0;padding:10px 9px;border:1px solid rgba(255,255,255,.085);border-radius:13px;background:rgba(0,0,0,.18)}
+.golden-meal-row.is-claimed{border-color:rgba(91,190,133,.35);background:linear-gradient(120deg,rgba(34,132,81,.17),rgba(0,0,0,.14))}
+.golden-meal-check{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;color:#aaa28f;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);font-size:.9rem;font-weight:900}
+.golden-meal-row.is-claimed .golden-meal-check{color:#092719;background:linear-gradient(145deg,#c0f5d2,#55d68d);border-color:transparent;box-shadow:0 0 13px rgba(74,222,128,.2);animation:goldenTick .35s ease both}
+.golden-meal-detail{display:grid;gap:2px;min-width:0;flex:1}
+.golden-meal-detail>b{color:#f5e8c7;font-size:.8rem;font-weight:700;overflow-wrap:anywhere}
+.golden-meal-detail>small{color:#a8a18f;font-size:.63rem;line-height:1.35;overflow-wrap:anywhere}
+.golden-meal-row.is-claimed .golden-meal-detail>small{color:#9bd9b4}
+.golden-meal-pill{flex:none;padding:4px 7px;border-radius:999px;color:#bdb49e;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.09);font-size:.58rem;font-weight:800;white-space:nowrap}
+.golden-meal-row.is-claimed .golden-meal-pill{color:#9be7b8;background:rgba(40,150,88,.13);border-color:rgba(91,190,133,.24)}
+.golden-meal-status.is-complete{border-color:rgba(91,190,133,.4);box-shadow:0 0 23px rgba(44,173,99,.07),inset 0 1px 0 rgba(255,255,255,.05)}
+.golden-meal-status.is-complete .golden-meal-head-icon{color:#082919;background:linear-gradient(145deg,#c7f6d6,#61d995)}
+.golden-meal-empty{padding:10px;text-align:center;color:#b9ad91;font-size:.8rem}
+.golden-pass-footer{display:flex;justify-content:center;align-items:center;gap:9px;margin:17px 0 0;color:#8f805a;font-size:.53rem;font-weight:800;letter-spacing:.13em;line-height:1.5}
+.golden-pass-footer span{color:#d6b56a;font-size:.72rem}
+@keyframes goldenTick{0%{transform:scale(.7);opacity:.4}75%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+@media(max-width:520px){
+  .golden-pass-card{padding:16px 13px;border-radius:22px}
+  .golden-pass-card:before{inset:7px;border-radius:16px}
+  .golden-pass-topline{font-size:.53rem;letter-spacing:.1em}
+  .golden-pass-edition{font-size:.5rem;padding:4px 7px}
+  .golden-pass-crest{width:min(100%,260px);margin-top:10px}
+  .golden-pass-title{margin-bottom:15px}
+  .golden-pass-title>span{font-size:.53rem;letter-spacing:.2em}
+  .golden-pass-qr-section{padding:13px 10px 11px;border-radius:17px}
+  .golden-pass-qr-frame #qrbox{width:190px;height:190px}
+  .golden-pass-holder{margin-top:16px;padding-bottom:13px}
+  .golden-pass-holder-name b{font-size:.91rem}
+  .golden-meal-status{padding:12px 10px}
+  .golden-meal-list{grid-template-columns:1fr}
+  .golden-pass-footer{font-size:.46rem;letter-spacing:.08em}
+}
+@media(prefers-reduced-motion:reduce){.golden-meal-progress>span,.golden-meal-row.is-claimed .golden-meal-check{transition:none;animation:none}}
+</style>
+
 </head><body>
 <audio id="bgm" loop preload="metadata"></audio>
 <header class="site-header">
@@ -1829,34 +1918,49 @@ function viewList(){
   }).join("");
 }
 
-// VIP appearance only; does not change payment or meal eligibility.
+// Special appearance for Chaiyadet's personal meal pass; eligibility remains unchanged.
 function isVipQrMember(m){
   const norm=v=>String(v||"").replace(/\s+/g,"").replace(/^(ด\.?ช\.?|เด็กชาย)/,"");
   return !!m && norm(m.first)==="ชัยเดช" && norm(m.last)==="แก้วสีโส";
 }
 
-// แสดงสถานะรายมื้อจากเอกสาร claims ที่ Firestore ซิงก์เข้ามาแบบเรียลไทม์
+// Meal claim status is read from the same Firestore claim records used by the scanner.
 function renderMealPassStatus(m){
   const names=meals();
-  if(!names.length) return '<section class="qr-meal-status"><div class="qr-meal-status-empty">ยังไม่ได้ตั้งค่ามื้ออาหาร</div></section>';
+  if(!names.length) return '<section class="golden-meal-status"><div class="golden-meal-empty">ยังไม่ได้ตั้งค่ามื้ออาหาร</div></section>';
   const rows=names.map(name=>({name,record:S.claims[name+"_"+m.id]||null}));
   const done=rows.filter(row=>!!row.record).length;
   const complete=done===rows.length;
-  return `<section class="qr-meal-status ${complete?"is-complete":""}" aria-label="สถานะการรับข้าว">
-    <div class="qr-meal-status-head">
-      <span class="qr-meal-status-emblem">${complete?"✓":"✦"}</span>
-      <div class="qr-meal-status-heading"><b>สถานะการรับข้าว</b><small>${complete?"ยอดเยี่ยม! รับครบทุกมื้อแล้ว":"ระบบจะติ๊กถูกให้อัตโนมัติเมื่อสแกนสำเร็จ"}</small></div>
-      <span class="qr-meal-status-count">${done}/${rows.length}</span>
+  const percent=Math.round(done/rows.length*100);
+  return `<section class="golden-meal-status ${complete?"is-complete":""}" aria-label="สถานะการรับข้าว">
+    <div class="golden-meal-head">
+      <div class="golden-meal-head-icon">${complete?"✓":"✦"}</div>
+      <div class="golden-meal-head-copy"><span>MEAL CLAIM STATUS</span><b>${complete?"รับอาหารครบทุกมื้อแล้ว":"สถานะการรับอาหาร"}</b><small>${complete?"ยอดเยี่ยม! ยืนยันสิทธิ์ครบเรียบร้อย":"เมื่อสแกนรับอาหารสำเร็จ สถานะจะเปลี่ยนเป็นรับแล้ว"}</small></div>
+      <div class="golden-meal-counter"><b>${done}<i>/${rows.length}</i></b><small>มื้อ</small></div>
     </div>
-    <div class="qr-meal-status-list">${rows.map(({name,record})=>{
+    <div class="golden-meal-progress"><span style="width:${percent}%"></span></div>
+    <div class="golden-meal-list">${rows.map(({name,record})=>{
       const time=record&&record.ts?new Date(record.ts).toLocaleString("th-TH",{hour:"2-digit",minute:"2-digit"}):"";
-      return `<div class="qr-meal-status-item ${record?"is-claimed":"is-pending"}">
-        <span class="qr-meal-status-mark" aria-hidden="true">${record?"✓":"·"}</span>
-        <span class="qr-meal-status-copy"><b>${e(name)}</b><small>${record?`สแกนสำเร็จ${time?` · ${e(time)} น.`:""}`:"รอรับอาหาร"}</small></span>
-        <span class="qr-meal-status-label">${record?"รับแล้ว":"รอรับ"}</span>
+      return `<div class="golden-meal-row ${record?"is-claimed":"is-pending"}">
+        <span class="golden-meal-check" aria-hidden="true">${record?"✓":"·"}</span>
+        <span class="golden-meal-detail"><b>${e(name)}</b><small>${record?`ยืนยันการรับแล้ว${time?` · ${e(time)} น.`:""}`:"ยังไม่ได้สแกนรับอาหาร"}</small></span>
+        <span class="golden-meal-pill">${record?"รับแล้ว":"รอรับ"}</span>
       </div>`;
     }).join("")}</div>
   </section>`;
+}
+
+function goldenWingArtwork(){
+  return `<svg viewBox="0 0 320 112" role="img" aria-label="ลายปีกสีทอง" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="wingGold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff1b8"/><stop offset=".48" stop-color="#e8bd59"/><stop offset="1" stop-color="#9b6b20"/></linearGradient></defs>
+    <g fill="none" stroke="url(#wingGold)" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M158 73C125 37 77 10 18 18c25 9 43 25 57 45-22-10-43-13-63-9 29 11 53 28 77 43 24 7 48 0 69-24" stroke-width="3"/>
+      <path d="M162 73c33-36 81-63 140-55-25 9-43 25-57 45 22-10 43-13 63-9-29 11-53 28-77 43-24 7-48 0-69-24" stroke-width="3"/>
+      <path d="M151 67C119 47 91 34 49 28M145 77C113 63 86 54 28 54M139 86C111 78 89 72 66 72M169 67c32-20 60-33 102-39M175 77c32-14 59-23 117-23M181 86c28-8 50-14 73-14" stroke-width="1.5" opacity=".85"/>
+      <path d="M160 20l7 12-7 12-7-12 7-12z" fill="url(#wingGold)" stroke-width="1.5"/>
+      <path d="M160 47v31" stroke-width="2"/><path d="M151 80l9 10 9-10" stroke-width="2"/>
+    </g>
+  </svg>`;
 }
 
 function qr(){
@@ -1864,7 +1968,26 @@ function qr(){
   if(!m.team)return'<div class="card"><h2>🍚 QR รับข้าว</h2><p class="no">ชื่อคุณยังไม่อยู่ในรายชื่อสีเหลือง</p><p class="mu">แจ้งแอดมินเพื่อเพิ่มชื่อเข้าสี</p></div>';
   const myFee=getFee(m);
   if(!full(m.id))return`<div class="card"><h2>🍚 QR รับข้าว</h2><p class="no">ยังจ่ายเงินไม่ครบ (${paid(m.id)}/${myFee} บาท) จึงยังไม่สามารถรับ QR ได้</p><p class="mu">ติดต่อฝ่ายการเงินเพื่อชำระเงิน</p></div>`;
-  return`<div class="card ticket ${isVipQrMember(m)?"vip-meal-ticket":""}" style="text-align:center"><h2>🍚 QR รับข้าว</h2>${isVipQrMember(m)?'<div class="vip-meal-badge">🪽 ✦ GOLDEN WINGS ✦ 🪽</div>':""}<div id="qrbox" style="display:flex;justify-content:center;background:#fff;width:max-content;margin:auto;padding:12px;border-radius:12px"></div><p>${e(m.first)} ${e(m.last)}<br><span class="mu">รหัส ${e(m.id)}</span></p>${renderMealPassStatus(m)}</div>`;
+  if(isVipQrMember(m)){
+    return `<article class="golden-pass-card">
+      <div class="golden-pass-glow" aria-hidden="true"></div>
+      <div class="golden-pass-topline"><span>YELLOW TEAM <i>✦</i> SPORTS DAY 2026</span><span class="golden-pass-edition">PERSONAL PASS</span></div>
+      <div class="golden-pass-crest">${goldenWingArtwork()}</div>
+      <div class="golden-pass-title"><span>OFFICIAL FOOD ACCESS</span><h2>MEAL PASS</h2><p>บัตรรับอาหารประจำตัว</p></div>
+      <div class="golden-pass-qr-section">
+        <div class="golden-pass-scan-label"><span></span> SCAN TO CLAIM <span></span></div>
+        <div class="golden-pass-qr-frame"><div id="qrbox"></div></div>
+        <small class="golden-pass-qr-note">แสดง QR นี้ต่อเจ้าหน้าที่เพื่อยืนยันสิทธิ์รับอาหาร</small>
+      </div>
+      <div class="golden-pass-holder">
+        <div class="golden-pass-holder-name"><span>PASS HOLDER</span><b>${e(m.first)} ${e(m.last)}</b></div>
+        <div class="golden-pass-holder-id"><span>MEMBER ID</span><b>${e(m.id)}</b></div>
+      </div>
+      ${renderMealPassStatus(m)}
+      <div class="golden-pass-footer"><span>✦</span> YELLOW TEAM · KOK CHAROEN WITTAYA SCHOOL <span>✦</span></div>
+    </article>`;
+  }
+  return `<div class="card ticket" style="text-align:center"><h2>🍚 QR รับข้าว</h2><div id="qrbox" style="display:flex;justify-content:center;background:#fff;width:max-content;margin:auto;padding:12px;border-radius:12px"></div><p>${e(m.first)} ${e(m.last)}<br><span class="mu">รหัส ${e(m.id)}</span></p>${renderMealPassStatus(m)}</div>`;
 }
 
 function checkin(){
