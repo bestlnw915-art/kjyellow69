@@ -660,6 +660,13 @@ body.logged-out #app{max-width:900px}
 #bgmBtn.is-playing:before{content:"❄";color:#d9f4ff}
 #bgmBtn:focus-visible{outline:3px solid #fff0b5;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){#bgmBtn{transition:none}}
+
+#bgmBtn:before{animation:musicTwinkle 1.8s ease-in-out infinite}
+#bgmBtn.is-playing{animation:christmasGlow 2.2s ease-in-out infinite}
+#bgmBtn.is-playing:hover{animation:none;filter:brightness(1.12)}
+@keyframes christmasGlow{0%,100%{filter:drop-shadow(0 0 2px rgba(255,225,160,.15)) brightness(1)}50%{filter:drop-shadow(0 0 7px rgba(255,225,160,.45)) brightness(1.06)}}
+@keyframes musicTwinkle{0%,100%{opacity:.72;transform:scale(.9) rotate(-8deg)}50%{opacity:1;transform:scale(1.18) rotate(8deg)}}
+@media(prefers-reduced-motion:reduce){#bgmBtn,#bgmBtn:before{animation:none}}
 </style>
 </head><body>
 <audio id="bgm" loop preload="metadata"></audio>
@@ -971,7 +978,7 @@ function syncBgm(){
     au.setAttribute("data-src",src);
     au.src=src;
     au.load();
-    $("#bgmBtn").textContent="▶️ เพลง";
+    $("#bgmBtn").textContent="เปิดเพลง";$("#bgmBtn").classList.remove("is-playing");
   }
   const savedVol=load("yvol");
   if(savedVol!==null){au.volume=+savedVol;$("#bgmVol").value=savedVol}
